@@ -2343,7 +2343,7 @@ BpmnEditorResponse BpmnEditor::Run(
 
     state.renderSnapshot = diagram.clone();
 
-    Node* node = ctx.CreateNode(keel::from_underlying<NodeType>(keel::as<keel::u16>(NodeType::User) + 20u), id);
+    detail::Node* node = ctx.CreateNode(keel::from_underlying<detail::NodeType>(keel::as<keel::u16>(detail::NodeType::User) + 20u), id);
     auto* payload = ctx.AllocPayload<BpmnEditorPayload>();
     payload->opts = effOpts;
     payload->opts.tooltip = ctx.AllocText(opts.tooltip);
@@ -2449,7 +2449,7 @@ BpmnEditorResponse BpmnEditor::Run(
         isDisabled
     );
 
-    node->measureFn = [](const Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& th) noexcept -> Vec2 {
+    node->measureFn = [](const detail::Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& th) noexcept -> Vec2 {
         const auto* p = n->As<BpmnEditorPayload>();
         if (!p) return {0.0f, 0.0f};
         BpmnEditorOptions effOpts = p->opts;

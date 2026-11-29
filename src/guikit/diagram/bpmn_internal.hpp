@@ -3,6 +3,7 @@
 #include "guikit/diagram/bpmn_editor.hpp"
 #include "guikit/context.hpp"
 #include "guikit/core/control.hpp"
+#include "guikit/core/node.hpp"
 #include "keel/algo.h"
 #include "keel/array.h"
 #include "keel/format.h"
