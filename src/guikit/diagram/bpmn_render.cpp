@@ -1488,7 +1488,7 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
                 case BpmnTool::CreateIntermediateEvent: ghost.type = (state.dragBoundaryHostId != 0) ? BpmnNodeType::BoundaryEvent : BpmnNodeType::IntermediateEvent; ghost.eventDef = BpmnEventDefinition::Timer; ghost.label = (state.dragBoundaryHostId != 0) ? "Boundary" : "Timer"; break;
                 case BpmnTool::CreateEndEvent:          ghost.type = BpmnNodeType::EndEvent; ghost.label = "End"; break;
                 case BpmnTool::CreateGateway:           ghost.type = BpmnNodeType::Gateway; ghost.label = "Gateway?"; break;
-                case BpmnTool::CreateTask:              ghost.type = BpmnNodeType::Task; ghost.label = "Task"; break;
+                case BpmnTool::CreateTask:              ghost.label = "Task"; break;
                 case BpmnTool::CreateSubProcess:        ghost.type = BpmnNodeType::SubProcess; ghost.label = "Sub-Process"; break;
                 case BpmnTool::CreateDataObject:        ghost.type = BpmnNodeType::DataObject; ghost.label = "Payload"; break;
                 case BpmnTool::CreateDataStore:         ghost.type = BpmnNodeType::DataStore; ghost.label = "Database"; break;

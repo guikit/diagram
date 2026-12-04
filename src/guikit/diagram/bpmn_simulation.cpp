@@ -523,7 +523,6 @@ bool BpmnEditor::ImportBpmnXml(keel::StringRef xml, BpmnDiagram& outDiagram) {
             else if (localName == "dataStoreReference")  n.type = BpmnNodeType::DataStore;
             else if (localName == "textAnnotation")      n.type = BpmnNodeType::TextAnnotation;
             else {
-                n.type = BpmnNodeType::Task;
                 if (localName == "serviceTask")           n.taskType = BpmnTaskType::Service;
                 else if (localName == "sendTask")         n.taskType = BpmnTaskType::Send;
                 else if (localName == "receiveTask")      n.taskType = BpmnTaskType::Receive;
@@ -531,7 +530,6 @@ bool BpmnEditor::ImportBpmnXml(keel::StringRef xml, BpmnDiagram& outDiagram) {
                 else if (localName == "businessRuleTask") n.taskType = BpmnTaskType::BusinessRule;
                 else if (localName == "manualTask")       n.taskType = BpmnTaskType::Manual;
                 else if (localName == "callActivity")     n.taskType = BpmnTaskType::CallActivity;
-                else                                      n.taskType = BpmnTaskType::User;
             }
             n.size = BpmnDiagram::DefaultNodeSize(n.type);
             n.pos = {140.0f + keel::as<keel::f32>(parsed.nodes.size()) * 160.0f, 180.0f};

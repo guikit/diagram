@@ -305,9 +305,9 @@ struct BpmnEditorPayload {
 
 
 struct PaletteItemDesc {
-    BpmnTool tool;
-    keel::StringRef shortTag;
-    keel::StringRef tooltip;
+    BpmnTool tool{BpmnTool::Select};
+    keel::StringRef shortTag{};
+    keel::StringRef tooltip{};
     bool separatorAfter{false};
 };
 

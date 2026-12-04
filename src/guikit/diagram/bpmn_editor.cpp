@@ -1444,7 +1444,6 @@ BpmnEditorResponse BpmnEditor::Run(
                 case BpmnTool::CreateIntermediateEvent: gType = (state.dragBoundaryHostId != 0) ? BpmnNodeType::BoundaryEvent : BpmnNodeType::IntermediateEvent; break;
                 case BpmnTool::CreateEndEvent:          gType = BpmnNodeType::EndEvent; break;
                 case BpmnTool::CreateGateway:           gType = BpmnNodeType::Gateway; break;
-                case BpmnTool::CreateTask:              gType = BpmnNodeType::Task; break;
                 case BpmnTool::CreateSubProcess:        gType = BpmnNodeType::SubProcess; break;
                 case BpmnTool::CreateDataObject:        gType = BpmnNodeType::DataObject; break;
                 case BpmnTool::CreateDataStore:         gType = BpmnNodeType::DataStore; break;
@@ -1611,7 +1610,7 @@ BpmnEditorResponse BpmnEditor::Run(
                         break;
                     case BpmnTool::CreateEndEvent:          nn.type = BpmnNodeType::EndEvent; nn.label = "End"; break;
                     case BpmnTool::CreateGateway:           nn.type = BpmnNodeType::Gateway; nn.label = "Gateway?"; break;
-                    case BpmnTool::CreateTask:              nn.type = BpmnNodeType::Task; nn.label = "Task"; break;
+                    case BpmnTool::CreateTask:              nn.label = "Task"; break;
                     case BpmnTool::CreateSubProcess:        nn.type = BpmnNodeType::SubProcess; nn.label = "Sub-Process"; break;
                     case BpmnTool::CreateDataObject:        nn.type = BpmnNodeType::DataObject; nn.label = "Payload"; break;
                     case BpmnTool::CreateDataStore:         nn.type = BpmnNodeType::DataStore; nn.label = "Database"; break;
