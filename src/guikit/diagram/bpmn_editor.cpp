@@ -2357,7 +2357,7 @@ BpmnEditorResponse BpmnEditor::Run(
     node->text = "BpmnEditor";
     node->SetPayload(payload);
 
-    keel::u64 graphHash = detail::HashArgs(
+    keel::u64 graphHash = keel::hash_args(
         diagram.name,
         diagram.lanes.size(),
         diagram.nodes.size(),
@@ -2365,32 +2365,32 @@ BpmnEditorResponse BpmnEditor::Run(
         diagram.tokens.size()
     );
     for (const auto& l : diagram.lanes) {
-        graphHash = detail::HashArgs(graphHash, l.id, l.name, l.poolName, l.rect.x, l.rect.y, l.rect.w, l.rect.h);
+        keel::hash_append(graphHash, l.id, l.name, l.poolName, l.rect);
     }
     for (const auto& n : diagram.nodes) {
-        graphHash = detail::HashArgs(
-            graphHash, n.id, keel::as<keel::u8>(n.type), n.label, n.documentation,
-            n.pos.x, n.pos.y, n.size.x, n.size.y,
-            keel::as<keel::u8>(n.taskType), keel::as<keel::u8>(n.gatewayType), keel::as<keel::u8>(n.eventDef),
-            n.nonInterrupting, n.isExpanded, n.labelOffset.x, n.labelOffset.y,
+        keel::hash_append(
+            graphHash, n.id, n.type, n.label, n.documentation,
+            n.pos, n.size,
+            n.taskType, n.gatewayType, n.eventDef,
+            n.nonInterrupting, n.isExpanded, n.labelOffset,
             n.activeOutgoingEdgeId, n.tokenExecutionCount, n.activeTokensInside,
             n.slaDurationMs, n.loopMarker, n.parallelMultiInstance
         );
     }
     for (const auto& e : diagram.edges) {
-        graphHash = detail::HashArgs(
-            graphHash, e.id, e.fromNodeId, e.toNodeId, keel::as<keel::u8>(e.flowType), e.label,
-            e.labelOffset.x, e.labelOffset.y, e.waypoints.size()
+        keel::hash_append(
+            graphHash, e.id, e.fromNodeId, e.toNodeId, e.flowType, e.label,
+            e.labelOffset, e.waypoints.size()
         );
         for (const auto& wp : e.waypoints) {
-            graphHash = detail::HashArgs(graphHash, wp.x, wp.y);
+            keel::hash_append(graphHash, wp);
         }
     }
     for (const auto& t : diagram.tokens) {
-        graphHash = detail::HashArgs(graphHash, t.id, t.edgeId, t.nodeId, keel::as<keel::i32>(t.progress * 200.0f));
+        keel::hash_append(graphHash, t.id, t.edgeId, t.nodeId, keel::as<keel::i32>(t.progress * 200.0f));
     }
 
-    node->visualHash = detail::HashArgs(
+    node->visualHash = keel::hash_args(
         graphHash,
         keel::as<keel::u8>(payload->opts.routingMode),
         keel::as<keel::u8>(payload->opts.themePreset),
