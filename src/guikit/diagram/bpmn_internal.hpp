@@ -312,11 +312,11 @@ struct PaletteItemDesc {
 };
 
 inline constexpr keel::StaticArray<PaletteItemDesc, 15> kPaletteItems = {{
-    {BpmnTool::Select,                  "V",   "Activate the select / move tool (V)"},
-    {BpmnTool::Hand,                    "H",   "Activate the hand tool (H)"},
-    {BpmnTool::Lasso,                   "L",   "Activate the lasso tool (L)"},
-    {BpmnTool::Space,                   "S",   "Activate the create/remove space tool (S)"},
-    {BpmnTool::GlobalConnect,           "C",   "Activate the global connect tool (C)", true},
+    {BpmnTool::Select,                  "V",   "Activate the select / move tool"},
+    {BpmnTool::Hand,                    "H",   "Activate the hand tool"},
+    {BpmnTool::Lasso,                   "L",   "Activate the lasso tool"},
+    {BpmnTool::Space,                   "S",   "Activate the create/remove space tool"},
+    {BpmnTool::GlobalConnect,           "C",   "Activate the global connect tool", true},
     {BpmnTool::CreateStartEvent,        "○",   "Create StartEvent"},
     {BpmnTool::CreateIntermediateEvent, "◎",   "Create Intermediate/Boundary Event"},
     {BpmnTool::CreateEndEvent,          "●",   "Create EndEvent", true},

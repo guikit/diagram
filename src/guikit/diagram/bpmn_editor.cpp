@@ -886,7 +886,7 @@ BpmnEditorResponse BpmnEditor::Run(
             resp.changed = true;
             resp.diagramModified = true;
         }
-        if (textSubmitted || ctx.ConsumeKey(Key::Escape) || !ctx.HasActiveTextEdit(editId)) {
+        if (textSubmitted || ctx.ConsumeAction(KeyAction::Cancel) || !ctx.HasActiveTextEdit(editId)) {
             state.editingNodeId = 0;
             state.editingEdgeId = 0;
             state.editingLaneId = 0;
@@ -985,6 +985,16 @@ BpmnEditorResponse BpmnEditor::Run(
                     const Rect br(palRect.x + 4.0f * s, cy, palRect.w - 8.0f * s, btnH);
                     if (br.Contains(mouse)) {
                         state.hoveredPaletteIdx = keel::as<keel::i32>(i);
+                        Key toolKey = Key::None;
+                        switch (item.tool) {
+                            case BpmnTool::Select:        toolKey = effOpts.toolShortcuts.select; break;
+                            case BpmnTool::Hand:          toolKey = effOpts.toolShortcuts.hand; break;
+                            case BpmnTool::Lasso:         toolKey = effOpts.toolShortcuts.lasso; break;
+                            case BpmnTool::Space:         toolKey = effOpts.toolShortcuts.space; break;
+                            case BpmnTool::GlobalConnect: toolKey = effOpts.toolShortcuts.globalConnect; break;
+                            default: break;
+                        }
+                        ctx.SetTooltip(ctx.FormatTooltip(item.tooltip, KeyChord(toolKey)), br);
                         if (!hudConsumedClick && lmbClicked) {
                             hudConsumedClick = true;
                             state.activeTool = item.tool;
@@ -1653,7 +1663,7 @@ BpmnEditorResponse BpmnEditor::Run(
             state.lassoActive = true;
             state.lassoStartWorld = resp.mouseWorldPos;
             state.lassoEndWorld = resp.mouseWorldPos;
-            if (!mods.shift && !mods.ctrl) state.ClearSelection();
+            if (!mods.shift && !mods.IsPrimary()) state.ClearSelection();
         } else if (!hudConsumedClick && lmbClicked && state.activeTool == BpmnTool::Select) {
             ctx.RequestFocus(id);
             // 1. Check 4-Corner Node Resize Handle Click
@@ -1756,7 +1766,7 @@ BpmnEditorResponse BpmnEditor::Run(
                     }
                 }
                 if (!toggledExpand) {
-                    if (mods.shift || mods.ctrl) {
+                    if (mods.shift || mods.IsPrimary()) {
                         state.ToggleNodeSelection(state.hoveredNodeId);
                     } else if (!state.IsNodeSelected(state.hoveredNodeId)) {
                         state.SelectSingleNode(state.hoveredNodeId);
@@ -2212,16 +2222,7 @@ BpmnEditorResponse BpmnEditor::Run(
 
         // K. Keyboard Shortcuts when focused or hovered
         if ((ctx.IsFocused(id) || hovered) && state.editingNodeId == 0 && state.editingEdgeId == 0 && state.editingLaneId == 0 && !effOpts.readOnly) {
-            if (ctx.ConsumeShortcut(Key::Z, true, false)) {
-                if (state.Undo(diagram)) { resp.changed = true; resp.diagramModified = true; }
-            } else if (ctx.ConsumeShortcut(Key::Y, true, false) || ctx.ConsumeShortcut(Key::Z, true, true)) {
-                if (state.Redo(diagram)) { resp.changed = true; resp.diagramModified = true; }
-            } else if (ctx.ConsumeShortcut(Key::A, true, false)) {
-                state.selectedNodes.clear();
-                for (const auto& n : diagram.nodes) state.selectedNodes.push_back(n.id);
-                state.primaryNodeId = state.selectedNodes.empty() ? 0 : state.selectedNodes.back();
-                resp.changed = true;
-            } else if (ctx.ConsumeShortcut(Key::C, true, false)) {
+            auto copySelectedSubgraph = [&]() {
                 state.clipboardNodes.clear();
                 state.clipboardEdges.clear();
                 for (keel::u32 nid : state.selectedNodes) {
@@ -2232,7 +2233,47 @@ BpmnEditorResponse BpmnEditor::Run(
                         state.clipboardEdges.push_back(e.clone());
                     }
                 }
-            } else if (ctx.ConsumeShortcut(Key::V, true, false) && !state.clipboardNodes.empty()) {
+            };
+            auto deleteSelection = [&]() {
+                if (!state.selectedNodes.empty()) {
+                    state.PushUndo(diagram);
+                    const auto toDel = state.selectedNodes.clone();
+                    for (keel::u32 nid : toDel) diagram.RemoveNode(nid);
+                    state.ClearSelection();
+                    resp.changed = true;
+                    resp.diagramModified = true;
+                } else if (state.selectedEdgeId != 0) {
+                    state.PushUndo(diagram);
+                    diagram.RemoveEdge(state.selectedEdgeId);
+                    state.ClearSelection();
+                    resp.changed = true;
+                    resp.diagramModified = true;
+                } else if (state.selectedLaneId != 0) {
+                    state.PushUndo(diagram);
+                    diagram.RemoveLane(state.selectedLaneId);
+                    state.ClearSelection();
+                    resp.changed = true;
+                    resp.diagramModified = true;
+                }
+            };
+
+            if (ctx.ConsumeAction(KeyAction::Undo)) {
+                if (state.Undo(diagram)) { resp.changed = true; resp.diagramModified = true; }
+            } else if (ctx.ConsumeAction(KeyAction::Redo)) {
+                if (state.Redo(diagram)) { resp.changed = true; resp.diagramModified = true; }
+            } else if (ctx.ConsumeAction(KeyAction::SelectAll)) {
+                state.selectedNodes.clear();
+                for (const auto& n : diagram.nodes) state.selectedNodes.push_back(n.id);
+                state.primaryNodeId = state.selectedNodes.empty() ? 0 : state.selectedNodes.back();
+                resp.changed = true;
+            } else if (ctx.ConsumeAction(KeyAction::Copy)) {
+                copySelectedSubgraph();
+            } else if (ctx.ConsumeAction(KeyAction::Cut)) {
+                if (!state.selectedNodes.empty()) {
+                    copySelectedSubgraph();
+                    deleteSelection();
+                }
+            } else if (ctx.ConsumeAction(KeyAction::Paste) && !state.clipboardNodes.empty()) {
                 state.PushUndo(diagram);
                 keel::HashMap<keel::u32, keel::u32> idMap;
                 state.selectedNodes.clear();
@@ -2255,7 +2296,7 @@ BpmnEditorResponse BpmnEditor::Run(
                 state.primaryNodeId = state.selectedNodes.empty() ? 0 : state.selectedNodes.back();
                 resp.changed = true;
                 resp.diagramModified = true;
-            } else if (ctx.ConsumeShortcut(Key::D, true, false) && !state.selectedNodes.empty()) {
+            } else if (ctx.ConsumeAction(KeyAction::DuplicateLine) && !state.selectedNodes.empty()) {
                 state.PushUndo(diagram);
                 keel::Array<keel::u32> newSel;
                 for (keel::u32 nid : state.selectedNodes) {
@@ -2271,28 +2312,26 @@ BpmnEditorResponse BpmnEditor::Run(
                 state.primaryNodeId = state.selectedNodes.empty() ? 0 : state.selectedNodes.back();
                 resp.changed = true;
                 resp.diagramModified = true;
-            } else if (ctx.ConsumeKey(Key::Delete) || ctx.ConsumeKey(Key::Backspace)) {
-                if (!state.selectedNodes.empty()) {
-                    state.PushUndo(diagram);
-                    const auto toDel = state.selectedNodes.clone();
-                    for (keel::u32 nid : toDel) diagram.RemoveNode(nid);
-                    state.ClearSelection();
-                    resp.changed = true;
-                    resp.diagramModified = true;
+            } else if (ctx.ConsumeAction(KeyAction::Rename)) {
+                if (state.primaryNodeId != 0) {
+                    state.editingNodeId = state.primaryNodeId;
+                    if (const BpmnNode* n = diagram.FindNode(state.editingNodeId)) {
+                        (void)ctx.EnsureTextEdit(editId, n->label, false, false);
+                    }
                 } else if (state.selectedEdgeId != 0) {
-                    state.PushUndo(diagram);
-                    diagram.RemoveEdge(state.selectedEdgeId);
-                    state.ClearSelection();
-                    resp.changed = true;
-                    resp.diagramModified = true;
+                    state.editingEdgeId = state.selectedEdgeId;
+                    if (const BpmnEdge* e = diagram.FindEdge(state.editingEdgeId)) {
+                        (void)ctx.EnsureTextEdit(editId, e->label, false, false);
+                    }
                 } else if (state.selectedLaneId != 0) {
-                    state.PushUndo(diagram);
-                    diagram.RemoveLane(state.selectedLaneId);
-                    state.ClearSelection();
-                    resp.changed = true;
-                    resp.diagramModified = true;
+                    state.editingLaneId = state.selectedLaneId;
+                    if (const BpmnLane* l = diagram.FindLane(state.editingLaneId)) {
+                        (void)ctx.EnsureTextEdit(editId, l->name, false, false);
+                    }
                 }
-            } else if (ctx.ConsumeKey(Key::Escape)) {
+            } else if (ctx.ConsumeAction(KeyAction::DeleteNextChar) || ctx.ConsumeAction(KeyAction::DeletePrevChar)) {
+                deleteSelection();
+            } else if (ctx.ConsumeAction(KeyAction::Cancel)) {
                 state.activeTool = BpmnTool::Select;
                 state.connectingWire = false;
                 state.reconnectingEdge = false;
@@ -2302,17 +2341,21 @@ BpmnEditorResponse BpmnEditor::Run(
                 state.paletteDragCreating = false;
                 state.replaceMenuOpen = false;
                 state.ClearSelection();
-            } else if (!mods.ctrl && !mods.alt) {
-                if (ctx.ConsumeKey(Key::V)) state.activeTool = BpmnTool::Select;
-                else if (ctx.ConsumeKey(Key::H)) state.activeTool = BpmnTool::Hand;
-                else if (ctx.ConsumeKey(Key::C)) state.activeTool = BpmnTool::GlobalConnect;
-                const auto typed = ctx.ConsumePendingTextInput();
-                for (const auto& sIn : typed) {
-                    if (sIn == "v" || sIn == "V") state.activeTool = BpmnTool::Select;
-                    else if (sIn == "h" || sIn == "H") state.activeTool = BpmnTool::Hand;
-                    else if (sIn == "l" || sIn == "L") state.activeTool = BpmnTool::Lasso;
-                    else if (sIn == "s" || sIn == "S") state.activeTool = BpmnTool::Space;
-                    else if (sIn == "c" || sIn == "C") state.activeTool = BpmnTool::GlobalConnect;
+            } else if (!mods.Any()) {
+                const auto& ts = effOpts.toolShortcuts;
+                if (ts.select != Key::None && ctx.ConsumeKey(ts.select)) {
+                    state.activeTool = BpmnTool::Select;
+                } else if (ts.hand != Key::None && ctx.ConsumeKey(ts.hand)) {
+                    state.activeTool = BpmnTool::Hand;
+                } else if (ts.lasso != Key::None && ctx.ConsumeKey(ts.lasso)) {
+                    state.activeTool = BpmnTool::Lasso;
+                } else if (ts.space != Key::None && ctx.ConsumeKey(ts.space)) {
+                    state.activeTool = BpmnTool::Space;
+                } else if (ts.globalConnect != Key::None && ctx.ConsumeKey(ts.globalConnect)) {
+                    state.activeTool = BpmnTool::GlobalConnect;
+                }
+                if (ctx.IsFocused(id)) {
+                    (void)ctx.ConsumePendingTextInput();
                 }
             }
         }

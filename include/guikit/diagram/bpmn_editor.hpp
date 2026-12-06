@@ -447,11 +447,21 @@ private:
     }
 };
 
-/// Declarative configuration options for the autonomous `BpmnEditor` widget (`ui.BpmnEditor(...)`).
+/// Configurable single-key canvas tool hotkeys for `BpmnEditor` (`Key::None` disables an entry).
+struct BpmnToolShortcuts {
+    Key select{Key::V};         ///< Activate Select / Move tool (default: `V`)
+    Key hand{Key::H};           ///< Activate Pan Hand tool (default: `H`)
+    Key lasso{Key::L};          ///< Activate Marquee Lasso tool (default: `L`)
+    Key space{Key::S};          ///< Activate Space push/pull tool (default: `S`)
+    Key globalConnect{Key::C};  ///< Activate Global Connect wire tool (default: `C`)
+};
+
+/// Declarative configuration options for the autonomous `BpmnEditor` widget (`guikit::diagram::BpmnEditor(...)`).
 struct BpmnEditorOptions {
     // --- BPMN Modeler UX & Visual Configuration ---
     BpmnRoutingMode routingMode{BpmnRoutingMode::Orthogonal};
     BpmnThemePreset themePreset{BpmnThemePreset::Auto};
+    BpmnToolShortcuts toolShortcuts{};  ///< Single-key tool switcher hotkeys (`V`/`H`/`L`/`S`/`C`)
     bool showLeftPalette{true};         ///< Floating `bpmn.io` left tool & element creation dock
     bool showTopBar{true};              ///< Floating top process breadcrumb, Undo/Redo, & Token Simulation bar
     bool showContextPad{true};          ///< Signature `bpmn.io` floating Context Pad + `Replace Menu` around selection
