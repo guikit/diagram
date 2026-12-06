@@ -1,4 +1,5 @@
 #include "bpmn_internal.hpp"
+#include "guikit/input/viewport_input.hpp"
 
 namespace guikit {
 
@@ -1272,17 +1273,37 @@ BpmnEditorResponse BpmnEditor::Run(
             }
         }
 
-        // F. Mouse Wheel Zoom (centered at cursor)
-        if (hovered) {
-            const Vec2 wheel = ctx.GetMouseWheel();
-            if (keel::abs(wheel.y) > 0.01f) {
-                const Vec2 worldBefore = ScreenToWorld(mouse, viewRect, state.pan, state.zoom);
-                const keel::f32 factor = (wheel.y > 0.0f) ? 1.12f : (1.0f / 1.12f);
-                state.zoom = keel::clamp(state.zoom * factor, 0.25f, 2.5f);
-                state.pan.x = mouse.x - viewRect.x - worldBefore.x * state.zoom;
-                state.pan.y = mouse.y - viewRect.y - worldBefore.y * state.zoom;
-                ctx.ConsumeMouseWheel();
-                ctx.RequestRepaint(2);
+        // F. Unified 2-Finger Pinch/Pan, Mouse Wheel & Keyboard Zoom (anchored at pinch center / cursor)
+        {
+            const bool editingInlineLabel =
+                (state.editingNodeId != 0 || state.editingEdgeId != 0 || state.editingLaneId != 0);
+            const ZoomInputResult zr = InteractZoom(ctx, id, viewRect, state.zoom, {
+                .minZoom = 0.25f,
+                .maxZoom = 2.5f,
+                .defaultZoom = 1.0f,
+                .step = 1.12f,
+                .mode = ZoomStepMode::Exponential,
+                .wheelRequiresPrimary = false,
+                .enableKeyActions = !editingInlineLabel,
+                .hovered = hovered && !hudConsumedClick,
+                .focused = ctx.IsFocused(id)
+            });
+            if (zr.activePinch) {
+                state.panningCanvas = false;
+                state.lassoActive = false;
+            }
+            if (zr.panChanged) {
+                state.pan = state.pan + zr.panDelta;
+            }
+            if (zr.resetTriggered) {
+                FitDiagramToViewport(diagram, viewRect, effOpts.showLeftPalette ? 54.0f * s : 0.0f, state);
+            } else if (zr.zoomChanged) {
+                state.pan = ZoomPanAroundFocal(state.pan, viewRect, zr.focalPos, zr.prevZoom, zr.zoom);
+                state.zoom = zr.zoom;
+            }
+            if (zr.panChanged || zr.zoomChanged || zr.resetTriggered) {
+                resp.mouseWorldPos = ScreenToWorld(mouse, viewRect, state.pan, state.zoom);
+                resp.changed = true;
             }
         }
 
@@ -1570,7 +1591,8 @@ BpmnEditorResponse BpmnEditor::Run(
         }
 
         if (state.panningCanvas) {
-            if (ctx.IsMiddleMouseDown() || ctx.IsRightMouseDown() || (lmbDown && state.activeTool == BpmnTool::Hand)) {
+            if (ctx.IsMiddleMouseDown() || ctx.IsRightMouseDown() || lmbDown) {
+                ctx.ClaimTouchDrag();
                 state.pan.x = state.panStartOffset.x + (mouse.x - state.panStartMouse.x);
                 state.pan.y = state.panStartOffset.y + (mouse.y - state.panStartMouse.y);
                 ctx.RequestRepaint(2);
@@ -1849,6 +1871,12 @@ BpmnEditorResponse BpmnEditor::Run(
                     state.panStartOffset = state.pan;
                 }
             }
+        }
+
+        if (lmbDown && (state.resizingNode || state.draggingEdgeSegment || state.reconnectingEdge ||
+                        state.draggingLabel || state.draggingNodes || state.draggingLane ||
+                        state.spaceToolDragging || state.lassoActive || state.connectingWire)) {
+            ctx.ClaimTouchDrag();
         }
 
         // Ongoing 4-Corner Node Resize (`Resize`)
