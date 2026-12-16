@@ -1213,7 +1213,7 @@ BpmnEditorResponse BpmnEditor::Run(
                     if (fn && tn) {
                         const auto wpts = BuildEdgeWorldPoints(diagram, *fn, *tn, *selEdge, effOpts.routingMode);
                         Vec2 wMid{0.0f, 0.0f};
-                        (void)SamplePolylineAtProgress(wpts, 0.5f, &wMid);
+                        keel::discard(SamplePolylineAtProgress(wpts, 0.5f, &wMid));
                         const Vec2 sMid = WorldToScreen(wMid, viewRect, state.pan, state.zoom);
                         const Rect bar(sMid.x - 110.0f * s, sMid.y - 36.0f * s, 220.0f * s, 26.0f * s);
                         if (bar.Contains(mouse)) {
@@ -1568,17 +1568,17 @@ BpmnEditorResponse BpmnEditor::Run(
             if (state.hoveredNodeId != 0) {
                 state.editingNodeId = state.hoveredNodeId;
                 if (const BpmnNode* n = diagram.FindNode(state.editingNodeId)) {
-                    (void)ctx.EnsureTextEdit(editId, n->label, false, false);
+                    keel::discard(ctx.EnsureTextEdit(editId, n->label, false, false));
                 }
             } else if (state.hoveredEdgeId != 0) {
                 state.editingEdgeId = state.hoveredEdgeId;
                 if (const BpmnEdge* e = diagram.FindEdge(state.editingEdgeId)) {
-                    (void)ctx.EnsureTextEdit(editId, e->label, false, false);
+                    keel::discard(ctx.EnsureTextEdit(editId, e->label, false, false));
                 }
             } else if (state.hoveredLaneId != 0) {
                 state.editingLaneId = state.hoveredLaneId;
                 if (const BpmnLane* l = diagram.FindLane(state.editingLaneId)) {
-                    (void)ctx.EnsureTextEdit(editId, l->name, false, false);
+                    keel::discard(ctx.EnsureTextEdit(editId, l->name, false, false));
                 }
             }
         }
@@ -2344,17 +2344,17 @@ BpmnEditorResponse BpmnEditor::Run(
                 if (state.primaryNodeId != 0) {
                     state.editingNodeId = state.primaryNodeId;
                     if (const BpmnNode* n = diagram.FindNode(state.editingNodeId)) {
-                        (void)ctx.EnsureTextEdit(editId, n->label, false, false);
+                        keel::discard(ctx.EnsureTextEdit(editId, n->label, false, false));
                     }
                 } else if (state.selectedEdgeId != 0) {
                     state.editingEdgeId = state.selectedEdgeId;
                     if (const BpmnEdge* e = diagram.FindEdge(state.editingEdgeId)) {
-                        (void)ctx.EnsureTextEdit(editId, e->label, false, false);
+                        keel::discard(ctx.EnsureTextEdit(editId, e->label, false, false));
                     }
                 } else if (state.selectedLaneId != 0) {
                     state.editingLaneId = state.selectedLaneId;
                     if (const BpmnLane* l = diagram.FindLane(state.editingLaneId)) {
-                        (void)ctx.EnsureTextEdit(editId, l->name, false, false);
+                        keel::discard(ctx.EnsureTextEdit(editId, l->name, false, false));
                     }
                 }
             } else if (ctx.ConsumeAction(KeyAction::DeleteNextChar) || ctx.ConsumeAction(KeyAction::DeletePrevChar)) {
@@ -2383,7 +2383,7 @@ BpmnEditorResponse BpmnEditor::Run(
                     state.activeTool = BpmnTool::GlobalConnect;
                 }
                 if (ctx.IsFocused(id)) {
-                    (void)ctx.ConsumePendingTextInput();
+                    keel::discard(ctx.ConsumePendingTextInput());
                 }
             }
         }

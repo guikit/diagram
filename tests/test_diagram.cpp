@@ -74,7 +74,7 @@ void TestBpmnEditorWidgetWorkflow() {
     });
     const keel::u32 e1 = diagram.AddEdge(nStart, nTask, BpmnFlowType::SequenceFlow);
     const keel::u32 e2 = diagram.AddEdge(nTask, nEnd, BpmnFlowType::DefaultFlow, "OK");
-    (void)nBoundary;
+    keel::unused(nBoundary);
     CHECK(e1 != 0);
     CHECK(e2 != 0);
     CHECK(diagram.nodes.size() == 4);

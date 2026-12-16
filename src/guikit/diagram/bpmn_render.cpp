@@ -799,7 +799,7 @@ void DrawNodeVisual(
     const keel::f32 zs = keel::clamp(zoom, 0.4f, 2.0f) * s;
     Vec2 mid{0.0f, 0.0f};
     bool isHorizSeg = true;
-    (void)SamplePolylineAtProgress(rawScreenPts, 0.5f, &mid, &isHorizSeg);
+    keel::discard(SamplePolylineAtProgress(rawScreenPts, 0.5f, &mid, &isHorizSeg));
     const keel::f32 fs = keel::clamp(10.2f * zs, 8.0f * s, 12.5f * s);
     const Vec2 tm = canvas
         ? canvas->MeasureText(edge.label, fs)
@@ -1602,7 +1602,7 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
                 if (fn && tn) {
                     const auto wpts = BuildEdgeWorldPoints(diagram, *fn, *tn, *selEdge, opts.routingMode);
                     Vec2 wMid{0.0f, 0.0f};
-                    (void)SamplePolylineAtProgress(wpts, 0.5f, &wMid);
+                    keel::discard(SamplePolylineAtProgress(wpts, 0.5f, &wMid));
                     const Vec2 sMid = WorldToScreen(wMid, viewRect, pan, zoom);
                     const Rect bar(sMid.x - 110.0f * s, sMid.y - 38.0f * s, 220.0f * s, 26.0f * s);
                     canvas.DrawRoundRect(bar, 5.0f * s, pal.hudBg, pal.selectAccent, 1.2f * s);
@@ -1643,7 +1643,7 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
             if (fn && tn) {
                 const auto wpts = BuildEdgeWorldPoints(diagram, *fn, *tn, *ee, opts.routingMode);
                 Vec2 wMid{0.0f, 0.0f};
-                (void)SamplePolylineAtProgress(wpts, 0.5f, &wMid);
+                keel::discard(SamplePolylineAtProgress(wpts, 0.5f, &wMid));
                 const Vec2 sMid = WorldToScreen(wMid, viewRect, pan, zoom);
                 editBox = Rect(sMid.x - 80.0f * s, sMid.y - 15.0f * s, 160.0f * s, 30.0f * s);
             }
@@ -1730,23 +1730,23 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
         };
 
         if (opts.tokenSimulation) {
-            (void)drawTopPill("+ Trigger Token", 96.0f * s, true, pal.simActiveGreen);
+            keel::discard(drawTopPill("+ Trigger Token", 96.0f * s, true, pal.simActiveGreen));
         }
-        (void)drawTopPill(
+        keel::discard(drawTopPill(
             opts.tokenSimulation ? "● Token Sim: ON" : "▶ Token Sim",
             106.0f * s,
             opts.tokenSimulation,
             pal.simActiveGreen
-        );
-        (void)drawTopPill(
+        ));
+        keel::discard(drawTopPill(
             (opts.routingMode == BpmnRoutingMode::Orthogonal) ? "Route: Ortho" : "Route: Bezier",
             86.0f * s,
             false,
             pal.selectAccent
-        );
-        (void)drawTopPill("Redo", 44.0f * s, !state.redoStack.empty(), pal.selectAccent);
-        (void)drawTopPill("Undo", 44.0f * s, !state.undoStack.empty(), pal.selectAccent);
-        (void)drawTopPill("XML", 44.0f * s, false, pal.selectAccent);
+        ));
+        keel::discard(drawTopPill("Redo", 44.0f * s, !state.redoStack.empty(), pal.selectAccent));
+        keel::discard(drawTopPill("Undo", 44.0f * s, !state.undoStack.empty(), pal.selectAccent));
+        keel::discard(drawTopPill("XML", 44.0f * s, false, pal.selectAccent));
     }
 
     // 15. Bottom-Left Zoom & Fit HUD
