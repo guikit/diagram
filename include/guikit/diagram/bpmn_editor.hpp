@@ -528,7 +528,7 @@ public:
         Context& ctx,
         BpmnDiagram& diagram,
         const BpmnEditorOptions& opts = {},
-        keel::SourceLocation loc = keel::SourceLocation::current()
+        keel::CallSite loc = keel::CallSite::current()
     );
 
     [[nodiscard]] static Vec2 Measure(

@@ -14,7 +14,7 @@ inline BpmnEditorResponse BpmnEditor(
     Context& ui,
     BpmnDiagram& diagram,
     const BpmnEditorOptions& opts = {},
-    keel::SourceLocation loc = keel::SourceLocation::current()
+    keel::CallSite loc = keel::CallSite::current()
 ) {
     WidgetExecGuard guard(ui);
     return guikit::BpmnEditor::Run(ui, diagram, opts, loc);

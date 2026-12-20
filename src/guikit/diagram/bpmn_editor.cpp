@@ -792,7 +792,7 @@ BpmnEditorResponse BpmnEditor::Run(
     Context& ctx,
     BpmnDiagram& diagram,
     const BpmnEditorOptions& opts,
-    keel::SourceLocation loc
+    keel::CallSite loc
 ) {
 
     const Id id = ctx.MakeChildId(loc);
