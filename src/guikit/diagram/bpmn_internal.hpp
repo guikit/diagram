@@ -209,6 +209,13 @@ struct BpmnEditorState {
     keel::u32 nextInstanceId{1};
     bool simPaused{false};
 
+    // Retained tile cache zoom-fallback metadata
+    mutable keel::i32 lastBakedZoomQuant{0};
+    mutable keel::u64 lastBakedWorldHash{0u};
+    mutable keel::i32 lastBakedScaleMilli{0};
+    mutable keel::u32 tileBakeGen{0u};
+    mutable bool tileBakePending{false};
+
     [[nodiscard]] bool IsNodeSelected(keel::u32 id) const noexcept {
         if (id == 0) return false;
         if (primaryNodeId == id) return true;

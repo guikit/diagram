@@ -833,6 +833,7 @@ BpmnEditorResponse BpmnEditor::Run(
         if (!state.initialized || state.lastFirstNodeId != firstNodeId) {
             FitDiagramToViewport(diagram, viewRect, effOpts.showLeftPalette ? 54.0f * s : 0.0f, state);
             state.initialized = true;
+            ctx.RequestRepaint(3);
         }
         state.lastDiagramNodeCount = diagram.nodes.size();
         state.lastFirstNodeId = firstNodeId;
@@ -1304,6 +1305,9 @@ BpmnEditorResponse BpmnEditor::Run(
             if (zr.panChanged || zr.zoomChanged || zr.resetTriggered) {
                 resp.mouseWorldPos = ScreenToWorld(mouse, viewRect, state.pan, state.zoom);
                 resp.changed = true;
+                if (zr.zoomChanged || zr.resetTriggered) {
+                    ctx.RequestRepaint(3);
+                }
             }
         }
 
@@ -2461,6 +2465,12 @@ BpmnEditorResponse BpmnEditor::Run(
         keel::hash_append(graphHash, t.id, t.edgeId, t.nodeId, keel::as<keel::i32>(t.progress * 200.0f));
     }
 
+    if (state.tileBakePending) {
+        state.tileBakePending = false;
+        ++state.tileBakeGen;
+        ctx.RequestRepaint(2);
+    }
+
     node->visualHash = keel::hash_args(
         graphHash,
         keel::as<keel::u8>(payload->opts.routingMode),
@@ -2516,7 +2526,8 @@ BpmnEditorResponse BpmnEditor::Run(
         viewRect.w,
         viewRect.h,
         effectiveSize,
-        isDisabled
+        isDisabled,
+        state.tileBakeGen
     );
 
     node->measureFn = [](const detail::Node* n, keel::f32 availableWidth, ICanvas* c, const UiTheme& th) noexcept -> Vec2 {

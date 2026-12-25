@@ -1,4 +1,5 @@
 #include "bpmn_internal.hpp"
+#include "guikit/graphics/draw_list.hpp"
 
 namespace guikit::detail::bpmn_impl {
 
@@ -524,7 +525,8 @@ void DrawNodeVisual(
     keel::f32 animPhase,
     bool isLabelHovered = false,
     bool showResizeHandles = false,
-    keel::i32 hoveredResizeCorner = -1
+    keel::i32 hoveredResizeCorner = -1,
+    bool allowSimTokenPulse = true
 ) {
     const keel::f32 zs = keel::clamp(zoom, 0.35f, 2.2f) * s;
     const Vec2 center = sr.Center();
@@ -544,7 +546,7 @@ void DrawNodeVisual(
     }
 
     // Active Token simulation pulse
-    if (node.activeTokensInside > 0) {
+    if (allowSimTokenPulse && node.activeTokensInside > 0) {
         const keel::f32 pad = (4.0f + 2.5f * keel::sin(animPhase * keel::kTauF)) * zs;
         const keel::f32 rad = (node.type == BpmnNodeType::StartEvent || node.type == BpmnNodeType::IntermediateEvent ||
                            node.type == BpmnNodeType::BoundaryEvent || node.type == BpmnNodeType::EndEvent)
@@ -669,7 +671,7 @@ void DrawNodeVisual(
             }
 
             // Active token progress bar or optional SLA telemetry when heatmap is enabled
-            if (node.activeTokensInside > 0) {
+            if (allowSimTokenPulse && node.activeTokensInside > 0) {
                 const Rect progBg(sr.x + 12.0f * zs, sr.Bottom() - 10.0f * zs, sr.w - 24.0f * zs, 4.0f * zs);
                 canvas.DrawRoundRect(progBg, 2.0f * zs, pal.simActiveGreen.WithAlpha(55));
                 const keel::f32 fillW = progBg.w * (0.25f + 0.75f * keel::abs(keel::sin(animPhase * keel::kPiF)));
@@ -1181,6 +1183,318 @@ void DrawPaletteButtonIcon(ICanvas& canvas, Rect r, BpmnTool tool, Color col, co
 // Render Node Function (`RenderBpmnEditorNode`)
 // ============================================================================
 
+void RenderNodeSelectionAndSimOverlays(
+    ICanvas& canvas,
+    const BpmnDiagram& diagram,
+    const BpmnNode& node,
+    const Rect& sr,
+    keel::f32 zoom,
+    keel::f32 s,
+    const BpmnPalette& pal,
+    bool isSelected,
+    bool isHovered,
+    bool simulationActive,
+    keel::f32 animPhase,
+    bool isLabelHovered,
+    bool showResizeHandles,
+    keel::i32 hoveredResizeCorner
+) {
+    const keel::f32 zs = keel::clamp(zoom, 0.35f, 2.2f) * s;
+    const Vec2 center = sr.Center();
+
+    if (simulationActive && node.activeTokensInside > 0) {
+        const keel::f32 pad = (4.0f + 2.5f * keel::sin(animPhase * keel::kTauF)) * zs;
+        const keel::f32 rad = (node.type == BpmnNodeType::StartEvent || node.type == BpmnNodeType::IntermediateEvent ||
+                               node.type == BpmnNodeType::BoundaryEvent || node.type == BpmnNodeType::EndEvent)
+            ? (sr.w * 0.5f + pad)
+            : 10.0f * zs;
+        canvas.DrawRoundRect(
+            Rect(sr.x - pad, sr.y - pad, sr.w + pad * 2.0f, sr.h + pad * 2.0f),
+            rad,
+            pal.simActiveGreen.WithAlpha(80),
+            pal.simActiveGreen,
+            keel::max(1.5f, 1.8f * s)
+        );
+        if (node.type == BpmnNodeType::Task || node.type == BpmnNodeType::SubProcess) {
+            const Rect progBg(sr.x + 12.0f * zs, sr.Bottom() - 10.0f * zs, sr.w - 24.0f * zs, 4.0f * zs);
+            canvas.DrawRoundRect(progBg, 2.0f * zs, pal.simActiveGreen.WithAlpha(55));
+            const keel::f32 fillW = progBg.w * (0.25f + 0.75f * keel::abs(keel::sin(animPhase * keel::kPiF)));
+            canvas.DrawRoundRect(Rect(progBg.x, progBg.y, fillW, progBg.h), 2.0f * zs, pal.simActiveGreen);
+        }
+    }
+
+    if (isSelected || isHovered) {
+        const keel::f32 pad = 5.0f * zs;
+        const Rect outlineRect(sr.x - pad, sr.y - pad, sr.w + pad * 2.0f, sr.h + pad * 2.0f);
+        if (isSelected) {
+            canvas.DrawRoundRect(outlineRect, 3.0f * s, pal.selectGlow.WithAlpha(24), pal.selectAccent, keel::max(1.4f, 1.7f * s));
+            if (showResizeHandles && IsResizableNode(node.type)) {
+                const auto handles = GetNodeResizeHandleRects(sr, zoom, s);
+                for (keel::i32 c = 0; c < 4; ++c) {
+                    const bool isCornerHov = (hoveredResizeCorner == c);
+                    canvas.DrawRoundRect(
+                        handles[keel::as<keel::usize>(c)],
+                        1.5f * s,
+                        isCornerHov ? pal.selectAccent : pal.nodeFill,
+                        pal.selectAccent,
+                        1.4f * s
+                    );
+                }
+            }
+        } else {
+            const keel::f32 osw = keel::max(1.1f, 1.3f * s);
+            DrawDashedLine(canvas, {outlineRect.x, outlineRect.y}, {outlineRect.Right(), outlineRect.y}, pal.hoverAccent, osw, 4.0f * s, 3.0f * s);
+            DrawDashedLine(canvas, {outlineRect.Right(), outlineRect.y}, {outlineRect.Right(), outlineRect.Bottom()}, pal.hoverAccent, osw, 4.0f * s, 3.0f * s);
+            DrawDashedLine(canvas, {outlineRect.Right(), outlineRect.Bottom()}, {outlineRect.x, outlineRect.Bottom()}, pal.hoverAccent, osw, 4.0f * s, 3.0f * s);
+            DrawDashedLine(canvas, {outlineRect.x, outlineRect.Bottom()}, {outlineRect.x, outlineRect.y}, pal.hoverAccent, osw, 4.0f * s, 3.0f * s);
+        }
+    }
+
+    if (IsExternalLabelNode(node.type) && !node.label.empty() &&
+        (isLabelHovered || (isSelected && (keel::abs(node.labelOffset.x) > 0.5f || keel::abs(node.labelOffset.y) > 0.5f)))) {
+        const Rect lblRect = ComputeExternalNodeLabelScreenRect(diagram, node, sr, zoom, s);
+        const Color c = isLabelHovered ? pal.selectAccent : pal.hoverAccent.WithAlpha(160);
+        const keel::f32 sw = keel::max(1.0f, 1.15f * s);
+        DrawDashedLine(canvas, {lblRect.x, lblRect.y}, {lblRect.Right(), lblRect.y}, c, sw, 3.5f * s, 2.5f * s);
+        DrawDashedLine(canvas, {lblRect.Right(), lblRect.y}, {lblRect.Right(), lblRect.Bottom()}, c, sw, 3.5f * s, 2.5f * s);
+        DrawDashedLine(canvas, {lblRect.Right(), lblRect.Bottom()}, {lblRect.x, lblRect.Bottom()}, c, sw, 3.5f * s, 2.5f * s);
+        DrawDashedLine(canvas, {lblRect.x, lblRect.Bottom()}, {lblRect.x, lblRect.y}, c, sw, 3.5f * s, 2.5f * s);
+    }
+
+    if (simulationActive && (node.tokenExecutionCount > 0 || node.activeTokensInside > 0) && zoom >= 0.45f) {
+        char buf[32];
+        const keel::StringRef badgeStr = keel::format_buf(buf, "%u", node.tokenExecutionCount + node.activeTokensInside);
+        const keel::f32 bFs = keel::clamp(9.5f * zs, 8.0f * s, 11.5f * s);
+        const keel::f32 bw = keel::max(18.0f * zs, canvas.MeasureText(badgeStr, bFs).x + 8.0f * zs);
+        const keel::f32 bh = 16.0f * zs;
+        const Rect badgeRect(sr.Right() - bw * 0.65f, sr.y - bh * 0.45f, bw, bh);
+        const Color badgeBg = (node.activeTokensInside > 0) ? pal.simActiveGreen : pal.selectAccent;
+        canvas.DrawRoundRect(badgeRect, bh * 0.5f, badgeBg, pal.canvasBg, 1.2f * s);
+        canvas.DrawTextBox(badgeStr, badgeRect, bFs, Color(255, 255, 255, 255), 0.5f, 0.5f);
+    }
+
+    if (simulationActive && zoom >= 0.45f) {
+        if (node.type == BpmnNodeType::StartEvent || node.type == BpmnNodeType::BoundaryEvent) {
+            const keel::f32 btnW = 22.0f * s;
+            const keel::f32 btnH = 18.0f * s;
+            const Rect trigRect(sr.x - btnW - 4.0f * s, center.y - btnH * 0.5f, btnW, btnH);
+            const Color trigCol = (node.type == BpmnNodeType::StartEvent) ? pal.simActiveGreen : pal.interEventStroke;
+            canvas.DrawRoundRect(trigRect, 4.0f * s, trigCol, pal.canvasBg, 1.2f * s);
+            const Vec2 tc = trigRect.Center();
+            canvas.DrawTriangle(
+                {tc.x - 3.0f * s, tc.y - 4.2f * s},
+                {tc.x - 3.0f * s, tc.y + 4.2f * s},
+                {tc.x + 4.5f * s, tc.y},
+                Color(255, 255, 255, 255)
+            );
+        }
+    }
+}
+
+void RenderBpmnWorldRegion(
+    ICanvas& canvas,
+    const BpmnDiagram& diagram,
+    const BpmnEditorOptions& opts,
+    const BpmnPalette& pal,
+    const Rect& localViewRect,
+    const Rect& localClipRect,
+    Vec2 localPan,
+    keel::f32 zoom,
+    keel::f32 s,
+    const keel::ArrayRef<bool> excludedNodes,
+    const keel::ArrayRef<bool> excludedEdges,
+    const keel::ArrayRef<bool> excludedLanes,
+    bool drawGrid,
+    bool renderOnlyExcluded
+) {
+    const keel::f32 zs = keel::clamp(zoom, 0.35f, 2.2f) * s;
+
+    if (drawGrid && !renderOnlyExcluded && opts.showGrid && opts.gridStep >= 8.0f) {
+        const keel::f32 screenStep = opts.gridStep * zoom;
+        if (screenStep >= 9.0f) {
+            const Vec2 wTL = ScreenToWorld({localClipRect.x, localClipRect.y}, localViewRect, localPan, zoom);
+            const Vec2 wBR = ScreenToWorld({localClipRect.Right(), localClipRect.Bottom()}, localViewRect, localPan, zoom);
+            const keel::f32 startX = keel::floor(wTL.x / opts.gridStep) * opts.gridStep;
+            const keel::f32 startY = keel::floor(wTL.y / opts.gridStep) * opts.gridStep;
+            const keel::i32 maxCols = keel::as<keel::i32>((wBR.x - startX) / opts.gridStep) + 2;
+            const keel::i32 maxRows = keel::as<keel::i32>((wBR.y - startY) / opts.gridStep) + 2;
+            if (maxCols * maxRows <= 6500) {
+                for (keel::i32 r = 0; r < maxRows; ++r) {
+                    const keel::f32 wy = startY + keel::as<keel::f32>(r) * opts.gridStep;
+                    const keel::f32 sy = localViewRect.y + localPan.y + wy * zoom;
+                    for (keel::i32 c = 0; c < maxCols; ++c) {
+                        const keel::f32 wx = startX + keel::as<keel::f32>(c) * opts.gridStep;
+                        const keel::f32 sx = localViewRect.x + localPan.x + wx * zoom;
+                        canvas.DrawRect(Rect(sx - 0.8f * s, sy - 0.8f * s, 1.6f * s, 1.6f * s), pal.gridDot);
+                    }
+                }
+            }
+        }
+    }
+
+    const keel::f32 poolStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
+    const keel::f32 laneStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
+
+    for (keel::usize i = 0; i < diagram.lanes.size(); ++i) {
+        const bool isEx = (i < excludedLanes.size()) && excludedLanes[i];
+        if (isEx != renderOnlyExcluded) continue;
+        const BpmnLane& lane = diagram.lanes[i];
+        const Rect sr = WorldToScreenRect(lane.rect, localViewRect, localPan, zoom);
+        if (sr.Right() < localClipRect.x || sr.x > localClipRect.Right() ||
+            sr.Bottom() < localClipRect.y || sr.y > localClipRect.Bottom()) {
+            continue;
+        }
+        const bool hasPool = !lane.poolName.empty();
+        const keel::f32 leftOffset = hasPool ? poolStripW : 0.0f;
+        const Color laneBg = (i % 2 == 0) ? pal.laneBgEven : pal.laneBgOdd;
+        const Color borderCol = pal.laneBorder;
+        const keel::f32 bw = keel::max(1.0f, 1.2f * s);
+
+        canvas.DrawRect(sr, laneBg);
+        canvas.DrawLine({sr.x + leftOffset, sr.y}, {sr.Right(), sr.y}, borderCol, bw);
+        canvas.DrawLine({sr.x + leftOffset, sr.Bottom()}, {sr.Right(), sr.Bottom()}, borderCol, bw);
+        canvas.DrawLine({sr.Right(), sr.y}, {sr.Right(), sr.Bottom()}, borderCol, bw);
+
+        const Rect laneHdrRect(sr.x + leftOffset, sr.y, keel::min(laneStripW, keel::max(0.0f, sr.w - leftOffset)), sr.h);
+        const Color hdrAccent = (lane.accentColor.a > 0) ? lane.accentColor : pal.laneHeaderBg;
+        canvas.DrawRect(laneHdrRect, hdrAccent);
+        canvas.DrawLine({laneHdrRect.x, laneHdrRect.y}, {laneHdrRect.x, laneHdrRect.Bottom()}, borderCol, bw);
+        canvas.DrawLine({laneHdrRect.Right(), laneHdrRect.y}, {laneHdrRect.Right(), laneHdrRect.Bottom()}, borderCol, bw);
+        if (zoom >= 0.35f) {
+            const keel::f32 fs = keel::clamp(11.0f * zs, 8.0f * s, 13.0f * s);
+            DrawVerticalRotatedHeaderText(canvas, lane.name, laneHdrRect, fs, pal.laneText, FontStyle::Bold);
+        }
+    }
+
+    if (!renderOnlyExcluded) {
+        keel::usize groupStart = 0;
+        while (groupStart < diagram.lanes.size()) {
+            const keel::StringRef pName = diagram.lanes[groupStart].poolName;
+            keel::usize groupEnd = groupStart + 1;
+            Rect unionWorld = diagram.lanes[groupStart].rect;
+            while (groupEnd < diagram.lanes.size() && diagram.lanes[groupEnd].poolName == pName) {
+                unionWorld = unionWorld.Union(diagram.lanes[groupEnd].rect);
+                ++groupEnd;
+            }
+            if (!pName.empty()) {
+                const Rect poolSr = WorldToScreenRect(unionWorld, localViewRect, localPan, zoom);
+                if (poolSr.Intersects(localClipRect)) {
+                    const Rect poolHdrRect(poolSr.x, poolSr.y, keel::min(poolStripW, poolSr.w), poolSr.h);
+                    canvas.DrawRect(poolHdrRect, pal.poolHeaderBg);
+                    canvas.DrawRoundRect(poolSr, 3.0f * s, Color(0, 0, 0, 0), pal.laneBorder, keel::max(1.2f, 1.5f * s));
+                    canvas.DrawLine({poolHdrRect.Right(), poolHdrRect.y}, {poolHdrRect.Right(), poolHdrRect.Bottom()}, pal.laneBorder, keel::max(1.2f, 1.4f * s));
+                    if (zoom >= 0.35f) {
+                        const keel::f32 fs = keel::clamp(11.5f * zs, 8.5f * s, 13.5f * s);
+                        DrawVerticalRotatedHeaderText(canvas, pName, poolHdrRect, fs, pal.laneText, FontStyle::Bold);
+                    }
+                }
+            }
+            groupStart = groupEnd;
+        }
+    }
+
+    const Rect edgeClip = localClipRect.Inset(-72.0f * s);
+    for (keel::usize ei = 0; ei < diagram.edges.size(); ++ei) {
+        const bool isEx = (ei < excludedEdges.size()) && excludedEdges[ei];
+        if (isEx != renderOnlyExcluded) continue;
+        const BpmnEdge& edge = diagram.edges[ei];
+        const BpmnNode* fromNode = diagram.FindNode(edge.fromNodeId);
+        const BpmnNode* toNode = diagram.FindNode(edge.toNodeId);
+        if (!fromNode || !toNode) continue;
+
+        const auto worldPts = BuildEdgeWorldPoints(diagram, *fromNode, *toNode, edge, opts.routingMode);
+        if (worldPts.size() < 2) continue;
+        keel::SmallArray<Vec2, 32> screenPts;
+        screenPts.reserve(worldPts.size());
+        keel::f32 minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
+        for (const Vec2& wp : worldPts) {
+            const Vec2 sp = WorldToScreen(wp, localViewRect, localPan, zoom);
+            if (sp.x < minX) minX = sp.x;
+            if (sp.y < minY) minY = sp.y;
+            if (sp.x > maxX) maxX = sp.x;
+            if (sp.y > maxY) maxY = sp.y;
+            screenPts.push_back(sp);
+        }
+        if (maxX < edgeClip.x || minX > edgeClip.Right() || maxY < edgeClip.y || minY > edgeClip.Bottom()) {
+            continue;
+        }
+        DrawEdgeVisual(canvas, screenPts, edge, opts.routingMode, zoom, s, pal, false, false, false, -1, 0, false);
+    }
+
+    const Rect nodeClip = localClipRect.Inset(-96.0f * s);
+    for (keel::i32 pass = 0; pass < 3; ++pass) {
+        for (keel::usize ni = 0; ni < diagram.nodes.size(); ++ni) {
+            const bool isEx = (ni < excludedNodes.size()) && excludedNodes[ni];
+            if (isEx != renderOnlyExcluded) continue;
+            const BpmnNode& n = diagram.nodes[ni];
+            const bool isBoundary = (n.type == BpmnNodeType::BoundaryEvent);
+            const bool isExpSub = (n.type == BpmnNodeType::SubProcess && n.isExpanded);
+            const keel::i32 nodePass = isExpSub ? 0 : (isBoundary ? 2 : 1);
+            if (nodePass != pass) continue;
+
+            const Rect sr = WorldToScreenRect(n.Bounds(), localViewRect, localPan, zoom);
+            if (!sr.Intersects(nodeClip)) continue;
+            DrawNodeVisual(
+                canvas, diagram, n, sr, zoom, s, pal,
+                false, false, false, opts.showSlaHeatmap, 0.0f,
+                false, false, -1, false
+            );
+        }
+    }
+}
+
+[[nodiscard]] keel::u64 ComputeStaticBpmnWorldHash(
+    const BpmnDiagram& diagram,
+    const BpmnEditorOptions& opts,
+    Color canvasBg,
+    const keel::ArrayRef<bool> excludedNodes,
+    const keel::ArrayRef<bool> excludedEdges,
+    const keel::ArrayRef<bool> excludedLanes
+) noexcept {
+    keel::u64 h = keel::hash_args(
+        0x42504D4E57524C44ULL,
+        keel::as<keel::u8>(opts.themePreset),
+        canvasBg,
+        opts.showGrid,
+        keel::round_i32(opts.gridStep * 100.0f),
+        keel::as<keel::u8>(opts.routingMode),
+        opts.showSlaHeatmap,
+        diagram.lanes.size(),
+        diagram.nodes.size(),
+        diagram.edges.size()
+    );
+    for (keel::usize i = 0; i < diagram.lanes.size(); ++i) {
+        const bool isEx = (i < excludedLanes.size()) && excludedLanes[i];
+        keel::hash_append(h, isEx);
+        if (isEx) continue;
+        const auto& l = diagram.lanes[i];
+        keel::hash_append(h, l.id, l.name, l.poolName, l.rect, l.accentColor);
+    }
+    for (keel::usize i = 0; i < diagram.nodes.size(); ++i) {
+        const bool isEx = (i < excludedNodes.size()) && excludedNodes[i];
+        keel::hash_append(h, isEx);
+        if (isEx) continue;
+        const auto& n = diagram.nodes[i];
+        keel::hash_append(
+            h, n.id, keel::as<keel::u8>(n.type), n.label, n.documentation,
+            n.pos, n.size, keel::as<keel::u8>(n.taskType), keel::as<keel::u8>(n.gatewayType),
+            keel::as<keel::u8>(n.eventDef), n.nonInterrupting, n.isExpanded,
+            n.labelOffset, n.slaDurationMs, n.loopMarker, n.parallelMultiInstance, n.customColor
+        );
+    }
+    for (keel::usize i = 0; i < diagram.edges.size(); ++i) {
+        const bool isEx = (i < excludedEdges.size()) && excludedEdges[i];
+        keel::hash_append(h, isEx);
+        if (isEx) continue;
+        const auto& e = diagram.edges[i];
+        keel::hash_append(h, e.id, e.fromNodeId, e.toNodeId, keel::as<keel::u8>(e.flowType), e.label, e.labelOffset, e.waypoints.size());
+        for (const auto& wp : e.waypoints) {
+            keel::hash_append(h, wp);
+        }
+    }
+    return h;
+}
+
 void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& theme) {
     const auto* payload = node->As<BpmnEditorPayload>();
     if (!payload || !payload->diagramSnapshot || !payload->stateSnapshot) return;
@@ -1196,6 +1510,7 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
     const BpmnPalette pal = ResolveBpmnPalette(opts.themePreset, theme);
     const keel::f32 radius = opts.border.radius.value_or(8.0f) * s;
     const Color canvasBg = opts.background.Resolve(node->hovered, node->pressed, node->disabled, pal.canvasBg);
+    const Color staticCanvasBg = opts.background.Resolve(false, false, node->disabled, pal.canvasBg);
     const Color canvasBorder = opts.border.color.Resolve(node->hovered, node->pressed, node->disabled, pal.canvasBorder);
     const keel::f32 borderW = (opts.border.width > 0.0f) ? keel::max(1.0f, opts.border.width * s) : (1.0f * s);
 
@@ -1206,130 +1521,319 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
     const Vec2 pan = state.pan;
     const keel::f32 zoom = state.zoom;
     const keel::f32 zs = keel::clamp(zoom, 0.35f, 2.2f) * s;
+    const keel::u64 editorKey = node->id.value;
+    const auto pt = canvas.GetPixelTransform();
+    const keel::f32 effScale = keel::max(0.25f, (pt.scale > 0.0f) ? pt.scale : canvas.GetScale());
+    IRetainedLayerCanvas* retained = canvas.QueryRetainedLayerCanvas();
 
-    // 2. World Grid
-    if (opts.showGrid && opts.gridStep >= 8.0f) {
-        const keel::f32 screenStep = opts.gridStep * zoom;
-        if (screenStep >= 9.0f) {
-            const Vec2 wTL = ScreenToWorld({viewRect.x, viewRect.y}, viewRect, pan, zoom);
-            const Vec2 wBR = ScreenToWorld({viewRect.Right(), viewRect.Bottom()}, viewRect, pan, zoom);
-            const keel::f32 startX = keel::floor(wTL.x / opts.gridStep) * opts.gridStep;
-            const keel::f32 startY = keel::floor(wTL.y / opts.gridStep) * opts.gridStep;
-            const keel::i32 maxCols = keel::as<keel::i32>((wBR.x - startX) / opts.gridStep) + 2;
-            const keel::i32 maxRows = keel::as<keel::i32>((wBR.y - startY) / opts.gridStep) + 2;
-            if (maxCols * maxRows <= 6500) {
-                for (keel::i32 r = 0; r < maxRows; ++r) {
-                    const keel::f32 wy = startY + keel::as<keel::f32>(r) * opts.gridStep;
-                    const keel::f32 sy = viewRect.y + pan.y + wy * zoom;
-                    for (keel::i32 c = 0; c < maxCols; ++c) {
-                        const keel::f32 wx = startX + keel::as<keel::f32>(c) * opts.gridStep;
-                        const keel::f32 sx = viewRect.x + pan.x + wx * zoom;
-                        canvas.DrawRect(Rect(sx - 0.8f * s, sy - 0.8f * s, 1.6f * s, 1.6f * s), pal.gridDot);
+    // Dynamic exclusion flags (drag/resize/label-drag only — hover & selection stay out of static tiles!)
+    keel::SmallArray<bool, 64> excludedNodes;
+    keel::SmallArray<bool, 64> excludedEdges;
+    keel::SmallArray<bool, 16> excludedLanes;
+    excludedNodes.resize(diagram.nodes.size(), false);
+    excludedEdges.resize(diagram.edges.size(), false);
+    excludedLanes.resize(diagram.lanes.size(), false);
+
+    auto markNodeExcludedById = [&](keel::u32 nid) noexcept {
+        if (nid == 0u) return;
+        for (keel::usize i = 0; i < diagram.nodes.size(); ++i) {
+            if (diagram.nodes[i].id == nid || diagram.nodes[i].attachedToNodeId == nid) {
+                excludedNodes[i] = true;
+            }
+        }
+    };
+    if (state.draggingNodes) {
+        for (const auto& n : diagram.nodes) {
+            if (state.IsNodeSelected(n.id)) markNodeExcludedById(n.id);
+        }
+    }
+    if (state.resizingNode && state.primaryNodeId != 0u) {
+        markNodeExcludedById(state.primaryNodeId);
+    }
+    if (state.draggingLabel) {
+        if (state.dragLabelNodeId != 0u) markNodeExcludedById(state.dragLabelNodeId);
+        if (state.dragLabelEdgeId != 0u) {
+            for (keel::usize ei = 0; ei < diagram.edges.size(); ++ei) {
+                if (diagram.edges[ei].id == state.dragLabelEdgeId) excludedEdges[ei] = true;
+            }
+        }
+    }
+    if (state.draggingEdgeSegment && state.dragEdgeId != 0u) {
+        for (keel::usize ei = 0; ei < diagram.edges.size(); ++ei) {
+            if (diagram.edges[ei].id == state.dragEdgeId) excludedEdges[ei] = true;
+        }
+    }
+    if (state.draggingLane && state.selectedLaneId != 0u) {
+        for (keel::usize li = 0; li < diagram.lanes.size(); ++li) {
+            if (diagram.lanes[li].id == state.selectedLaneId) excludedLanes[li] = true;
+        }
+        for (const auto& entry : state.laneContainedNodeOffsets) {
+            markNodeExcludedById(entry.id);
+        }
+    }
+    // Exclude any edge incident to an excluded node
+    for (keel::usize ei = 0; ei < diagram.edges.size(); ++ei) {
+        if (excludedEdges[ei]) continue;
+        const auto& e = diagram.edges[ei];
+        bool incident = false;
+        for (keel::usize ni = 0; ni < diagram.nodes.size(); ++ni) {
+            if (excludedNodes[ni] && (diagram.nodes[ni].id == e.fromNodeId || diagram.nodes[ni].id == e.toNodeId)) {
+                incident = true;
+                break;
+            }
+        }
+        if (incident) excludedEdges[ei] = true;
+    }
+
+    const keel::u64 staticWorldHash = ComputeStaticBpmnWorldHash(
+        diagram, opts, staticCanvasBg, excludedNodes.as_ref(), excludedEdges.as_ref(), excludedLanes.as_ref()
+    );
+
+    const bool useTileCache = (retained != nullptr && viewRect.w >= 32.0f && viewRect.h >= 32.0f);
+    if (useTileCache) {
+        constexpr keel::i32 kTilePx = 512;
+        const keel::f32 tileStepDp = keel::as<keel::f32>(kTilePx) / effScale;
+        const keel::f32 tileSizeDp = (keel::as<keel::f32>(kTilePx) - 1e-3f) / effScale;
+        const keel::i32 originPxX = keel::round_i32((viewRect.x + pan.x) * effScale);
+        const keel::i32 originPxY = keel::round_i32((viewRect.y + pan.y) * effScale);
+        const keel::f32 snappedOriginDpX = keel::as<keel::f32>(originPxX) / effScale;
+        const keel::f32 snappedOriginDpY = keel::as<keel::f32>(originPxY) / effScale;
+
+        const keel::i32 viewPxX0 = keel::floor_i32(viewRect.x * effScale);
+        const keel::i32 viewPxY0 = keel::floor_i32(viewRect.y * effScale);
+        const keel::i32 viewPxX1 = keel::ceil_i32(viewRect.Right() * effScale);
+        const keel::i32 viewPxY1 = keel::ceil_i32(viewRect.Bottom() * effScale);
+
+        auto floorDiv = [](keel::i32 a, keel::i32 b) noexcept -> keel::i32 {
+            keel::i32 q = a / b;
+            keel::i32 r = a % b;
+            if (r != 0 && ((r < 0) != (b < 0))) --q;
+            return q;
+        };
+        const keel::i32 tx0 = floorDiv(viewPxX0 - originPxX, kTilePx);
+        const keel::i32 ty0 = floorDiv(viewPxY0 - originPxY, kTilePx);
+        const keel::i32 tx1 = floorDiv(viewPxX1 - 1 - originPxX, kTilePx);
+        const keel::i32 ty1 = floorDiv(viewPxY1 - 1 - originPxY, kTilePx);
+
+        const keel::i32 zoomQuant = keel::round_i32(zoom * 10000.0f);
+        const keel::i32 scaleMilli = keel::round_i32(effScale * 1000.0f);
+        const keel::u64 tileStateHash = keel::hash_args(staticWorldHash, zoomQuant, scaleMilli);
+        const bool hasZoomFallback = (state.lastBakedZoomQuant > 0 &&
+                                      state.lastBakedWorldHash == staticWorldHash &&
+                                      state.lastBakedScaleMilli == scaleMilli);
+        keel::i32 bakeBudget = hasZoomFallback ? 4 : 64;
+        bool pendingBake = false;
+        const Color tilePrefill = (canvasBg == staticCanvasBg && staticCanvasBg.a == 255u) ? staticCanvasBg : Color::Transparent();
+        thread_local DrawList s_tileBakeList;
+
+        for (keel::i32 ty = ty0; ty <= ty1; ++ty) {
+            for (keel::i32 tx = tx0; tx <= tx1; ++tx) {
+                const Rect tileDest(
+                    keel::as<keel::f32>(originPxX + tx * kTilePx) / effScale,
+                    keel::as<keel::f32>(originPxY + ty * kTilePx) / effScale,
+                    tileSizeDp,
+                    tileSizeDp
+                );
+                const keel::u64 tileKey = keel::hash_args(editorKey, 0x42504D4E54494C45ULL, zoomQuant, tx, ty);
+                if (retained->DrawCachedLayer(tileKey, tileStateHash, tileDest)) {
+                    continue;
+                }
+                bool bakeAttemptedAndFailed = false;
+                if (bakeBudget > 0) {
+                    --bakeBudget;
+                    s_tileBakeList.Reset();
+                    DrawListRecorder rec(s_tileBakeList, &canvas);
+                    rec.Begin(keel::as<keel::u32>(kTilePx), keel::as<keel::u32>(kTilePx), effScale);
+                    const Rect localBounds(0.0f, 0.0f, tileSizeDp, tileSizeDp);
+                    if (tilePrefill.a == 255u) {
+                        rec.DrawRect(localBounds, tilePrefill);
                     }
+                    const Rect localViewOrigin(snappedOriginDpX - tileDest.x, snappedOriginDpY - tileDest.y, viewRect.w, viewRect.h);
+                    RenderBpmnWorldRegion(
+                        rec, diagram, opts, pal, localViewOrigin, localBounds, {0.0f, 0.0f}, zoom, s,
+                        excludedNodes.as_ref(), excludedEdges.as_ref(), excludedLanes.as_ref(), true, false
+                    );
+                    rec.End();
+                    if (!rec.HadPartialFlush() &&
+                        retained->BakeCachedLayer(tileKey, tileStateHash, {tileSizeDp, tileSizeDp}, s_tileBakeList) &&
+                        retained->DrawCachedLayer(tileKey, tileStateHash, tileDest)) {
+                        continue;
+                    }
+                    bakeAttemptedAndFailed = true;
+                }
+                if (!bakeAttemptedAndFailed) {
+                    pendingBake = true;
+                }
+                // Zoom fallback from previously baked zoom level when bake budget is exhausted
+                bool usedFallback = false;
+                if (hasZoomFallback && state.lastBakedZoomQuant != zoomQuant) {
+                    const keel::f32 prevZoom = keel::as<keel::f32>(state.lastBakedZoomQuant) / 10000.0f;
+                    const keel::f32 ratio = zoom / keel::max(0.01f, prevZoom);
+                    if (ratio >= (1.0f / 1.75f) && ratio <= 1.75f) {
+                        const keel::f32 prevTileDp = tileStepDp;
+                        const keel::f32 ptx0f = (keel::as<keel::f32>(tx) * tileStepDp) / ratio;
+                        const keel::f32 pty0f = (keel::as<keel::f32>(ty) * tileStepDp) / ratio;
+                        const keel::i32 ptx0 = keel::floor_i32(ptx0f / prevTileDp);
+                        const keel::i32 pty0 = keel::floor_i32(pty0f / prevTileDp);
+                        const keel::i32 ptx1 = keel::floor_i32((ptx0f + tileStepDp / ratio) / prevTileDp);
+                        const keel::i32 pty1 = keel::floor_i32((pty0f + tileStepDp / ratio) / prevTileDp);
+                        const keel::u64 prevStateHash = keel::hash_args(staticWorldHash, state.lastBakedZoomQuant, scaleMilli);
+                        canvas.PushClip(tileDest);
+                        for (keel::i32 pty = pty0; pty <= pty1; ++pty) {
+                            for (keel::i32 ptx = ptx0; ptx <= ptx1; ++ptx) {
+                                const keel::u64 pKey = keel::hash_args(editorKey, 0x42504D4E54494C45ULL, state.lastBakedZoomQuant, ptx, pty);
+                                const Rect scaledDest(
+                                    snappedOriginDpX + keel::as<keel::f32>(ptx) * prevTileDp * ratio,
+                                    snappedOriginDpY + keel::as<keel::f32>(pty) * prevTileDp * ratio,
+                                    prevTileDp * ratio,
+                                    prevTileDp * ratio
+                                );
+                                if (retained->DrawCachedLayerScaled(pKey, prevStateHash, scaledDest, 1.75f)) {
+                                    usedFallback = true;
+                                }
+                            }
+                        }
+                        canvas.PopClip();
+                    }
+                }
+                if (!usedFallback) {
+                    canvas.PushClip(tileDest);
+                    const Rect viewOrigin(snappedOriginDpX, snappedOriginDpY, viewRect.w, viewRect.h);
+                    RenderBpmnWorldRegion(
+                        canvas, diagram, opts, pal, viewOrigin, tileDest, {0.0f, 0.0f}, zoom, s,
+                        excludedNodes.as_ref(), excludedEdges.as_ref(), excludedLanes.as_ref(), true, false
+                    );
+                    canvas.PopClip();
                 }
             }
         }
-    }
-
-    // 3. Swimlanes & Participant Pools (`BpmnLane`) - Authentic `bpmn.io` Two-Column Vertical Header Strip
-    const keel::f32 poolStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
-    const keel::f32 laneStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
-
-    // Draw individual lane bands and vertical lane headers first
-    for (keel::usize i = 0; i < diagram.lanes.size(); ++i) {
-        const BpmnLane& lane = diagram.lanes[i];
-        const Rect sr = WorldToScreenRect(lane.rect, viewRect, pan, zoom);
-        if (sr.Right() < viewRect.x || sr.x > viewRect.Right() || sr.Bottom() < viewRect.y || sr.y > viewRect.Bottom()) {
-            continue;
+        if (!pendingBake) {
+            state.lastBakedZoomQuant = zoomQuant;
+            state.lastBakedWorldHash = staticWorldHash;
+            state.lastBakedScaleMilli = scaleMilli;
         }
-        const bool hasPool = !lane.poolName.empty();
-        const keel::f32 leftOffset = hasPool ? poolStripW : 0.0f;
+        state.tileBakePending = pendingBake;
 
-        const bool isLaneSel = (state.selectedLaneId == lane.id);
-        const bool isLaneHov = (state.hoveredLaneId == lane.id);
-        const Color laneBg = (i % 2 == 0) ? pal.laneBgEven : pal.laneBgOdd;
-        const Color borderCol = isLaneSel ? pal.selectAccent : (isLaneHov ? pal.hoverAccent : pal.laneBorder);
-        const keel::f32 bw = isLaneSel ? keel::max(1.8f, 2.2f * s) : keel::max(1.0f, 1.2f * s);
-
-        canvas.DrawRect(sr, laneBg);
-        canvas.DrawLine({sr.x + leftOffset, sr.y}, {sr.Right(), sr.y}, borderCol, bw);
-        canvas.DrawLine({sr.x + leftOffset, sr.Bottom()}, {sr.Right(), sr.Bottom()}, borderCol, bw);
-        canvas.DrawLine({sr.Right(), sr.y}, {sr.Right(), sr.Bottom()}, borderCol, bw);
-
-        const Rect laneHdrRect(sr.x + leftOffset, sr.y, keel::min(laneStripW, keel::max(0.0f, sr.w - leftOffset)), sr.h);
-        const Color hdrAccent = (lane.accentColor.a > 0) ? lane.accentColor : pal.laneHeaderBg;
-        canvas.DrawRect(laneHdrRect, hdrAccent);
-        canvas.DrawLine({laneHdrRect.x, laneHdrRect.y}, {laneHdrRect.x, laneHdrRect.Bottom()}, borderCol, bw);
-        canvas.DrawLine({laneHdrRect.Right(), laneHdrRect.y}, {laneHdrRect.Right(), laneHdrRect.Bottom()}, borderCol, bw);
-
-        if (zoom >= 0.35f) {
-            const keel::f32 fs = keel::clamp(11.0f * zs, 8.0f * s, 13.0f * s);
-            DrawVerticalRotatedHeaderText(canvas, lane.name, laneHdrRect, fs, pal.laneText, FontStyle::Bold);
-        }
-    }
-
-    // Draw unified outer Participant Pool vertical header strip for contiguous lanes sharing `poolName`
-    keel::usize groupStart = 0;
-    while (groupStart < diagram.lanes.size()) {
-        const keel::StringRef pName = diagram.lanes[groupStart].poolName;
-        keel::usize groupEnd = groupStart + 1;
-        Rect unionWorld = diagram.lanes[groupStart].rect;
-        while (groupEnd < diagram.lanes.size() && diagram.lanes[groupEnd].poolName == pName) {
-            unionWorld = unionWorld.Union(diagram.lanes[groupEnd].rect);
-            ++groupEnd;
-        }
-        if (!pName.empty()) {
-            const Rect poolSr = WorldToScreenRect(unionWorld, viewRect, pan, zoom);
-            const Rect poolHdrRect(poolSr.x, poolSr.y, keel::min(poolStripW, poolSr.w), poolSr.h);
-            canvas.DrawRect(poolHdrRect, pal.poolHeaderBg);
-            canvas.DrawRoundRect(poolSr, 3.0f * s, Color(0, 0, 0, 0), pal.laneBorder, keel::max(1.2f, 1.5f * s));
-            canvas.DrawLine({poolHdrRect.Right(), poolHdrRect.y}, {poolHdrRect.Right(), poolHdrRect.Bottom()}, pal.laneBorder, keel::max(1.2f, 1.4f * s));
-            if (zoom >= 0.35f) {
-                const keel::f32 fs = keel::clamp(11.5f * zs, 8.5f * s, 13.5f * s);
-                DrawVerticalRotatedHeaderText(canvas, pName, poolHdrRect, fs, pal.laneText, FontStyle::Bold);
-            }
-        }
-        groupStart = groupEnd;
-    }
-
-    // 4. Edges / Flows (`BpmnEdge`)
-    for (const auto& edge : diagram.edges) {
-        const BpmnNode* fromNode = diagram.FindNode(edge.fromNodeId);
-        const BpmnNode* toNode = diagram.FindNode(edge.toNodeId);
-        if (!fromNode || !toNode) continue;
-
-        const auto worldPts = BuildEdgeWorldPoints(diagram, *fromNode, *toNode, edge, opts.routingMode);
-        keel::SmallArray<Vec2, 32> screenPts;
-        screenPts.reserve(worldPts.size());
-        for (const Vec2& wp : worldPts) {
-            screenPts.push_back(WorldToScreen(wp, viewRect, pan, zoom));
-        }
-
-        bool isSimActiveBranch = false;
-        if (opts.tokenSimulation && fromNode->type == BpmnNodeType::Gateway &&
-            fromNode->gatewayType == BpmnGatewayType::Exclusive) {
-            if (fromNode->activeOutgoingEdgeId == edge.id) {
-                isSimActiveBranch = true;
-            }
-        }
-
-        const bool isEdgeSel = (state.selectedEdgeId == edge.id);
-        const bool isEdgeHov = (state.hoveredEdgeId == edge.id);
-        DrawEdgeVisual(
-            canvas,
-            screenPts,
-            edge,
-            opts.routingMode,
-            zoom,
-            s,
-            pal,
-            isEdgeSel,
-            isEdgeHov,
-            isSimActiveBranch,
-            (isEdgeSel || isEdgeHov) ? state.hoveredEdgeSegIdx : -1,
-            isEdgeSel ? state.hoveredEdgeEndpoint : 0,
-            state.hoveredLabelEdgeId == edge.id
+        // Render dynamically excluded items (dragged/resized nodes, lanes, edges) on top
+        RenderBpmnWorldRegion(
+            canvas, diagram, opts, pal, viewRect, viewRect, pan, zoom, s,
+            excludedNodes.as_ref(), excludedEdges.as_ref(), excludedLanes.as_ref(), false, true
         );
+
+        // Dynamic selection / hover / simulation overlays (zero tile re-bakes!)
+        const keel::f32 poolStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
+        for (keel::usize i = 0; i < diagram.lanes.size(); ++i) {
+            if (excludedLanes[i]) continue;
+            const BpmnLane& lane = diagram.lanes[i];
+            const bool isLaneSel = (state.selectedLaneId == lane.id);
+            const bool isLaneHov = (state.hoveredLaneId == lane.id);
+            if (!isLaneSel && !isLaneHov) continue;
+            const Rect sr = WorldToScreenRect(lane.rect, viewRect, pan, zoom);
+            if (!sr.Intersects(viewRect)) continue;
+            const keel::f32 leftOffset = lane.poolName.empty() ? 0.0f : poolStripW;
+            const Color bc = isLaneSel ? pal.selectAccent : pal.hoverAccent;
+            const keel::f32 bw = isLaneSel ? keel::max(1.8f, 2.2f * s) : keel::max(1.2f, 1.4f * s);
+            canvas.DrawRoundRect(Rect(sr.x + leftOffset, sr.y, keel::max(0.0f, sr.w - leftOffset), sr.h), 0.0f, Color::Transparent(), bc, bw);
+        }
+        for (keel::usize ei = 0; ei < diagram.edges.size(); ++ei) {
+            if (excludedEdges[ei]) continue;
+            const BpmnEdge& edge = diagram.edges[ei];
+            const BpmnNode* fromNode = diagram.FindNode(edge.fromNodeId);
+            const BpmnNode* toNode = diagram.FindNode(edge.toNodeId);
+            if (!fromNode || !toNode) continue;
+            const bool isEdgeSel = (state.selectedEdgeId == edge.id);
+            const bool isEdgeHov = (state.hoveredEdgeId == edge.id);
+            const bool isLblHov = (state.hoveredLabelEdgeId == edge.id);
+            const bool isSimActiveBranch = opts.tokenSimulation && fromNode->type == BpmnNodeType::Gateway &&
+                                           fromNode->gatewayType == BpmnGatewayType::Exclusive &&
+                                           fromNode->activeOutgoingEdgeId == edge.id;
+            if (!isEdgeSel && !isEdgeHov && !isLblHov && !isSimActiveBranch) continue;
+            const auto worldPts = BuildEdgeWorldPoints(diagram, *fromNode, *toNode, edge, opts.routingMode);
+            keel::SmallArray<Vec2, 32> screenPts;
+            screenPts.reserve(worldPts.size());
+            for (const Vec2& wp : worldPts) screenPts.push_back(WorldToScreen(wp, viewRect, pan, zoom));
+            DrawEdgeVisual(
+                canvas, screenPts, edge, opts.routingMode, zoom, s, pal,
+                isEdgeSel, isEdgeHov, isSimActiveBranch,
+                (isEdgeSel || isEdgeHov) ? state.hoveredEdgeSegIdx : -1,
+                isEdgeSel ? state.hoveredEdgeEndpoint : 0,
+                isLblHov
+            );
+        }
+        for (keel::usize ni = 0; ni < diagram.nodes.size(); ++ni) {
+            const BpmnNode& n = diagram.nodes[ni];
+            const bool isSel = state.IsNodeSelected(n.id);
+            const bool isHov = (state.hoveredNodeId == n.id || state.connectSnapNodeId == n.id || state.reconnectSnapNodeId == n.id);
+            const bool isLblHov = (state.hoveredLabelNodeId == n.id);
+            const bool hasSimOverlay = opts.tokenSimulation &&
+                (n.activeTokensInside > 0 || n.tokenExecutionCount > 0 ||
+                 n.type == BpmnNodeType::StartEvent || n.type == BpmnNodeType::BoundaryEvent);
+            if (!isSel && !isHov && !isLblHov && !hasSimOverlay) continue;
+            const Rect sr = WorldToScreenRect(n.Bounds(), viewRect, pan, zoom);
+            if (sr.Right() < viewRect.x - 100.0f || sr.x > viewRect.Right() + 100.0f ||
+                sr.Bottom() < viewRect.y - 100.0f || sr.y > viewRect.Bottom() + 100.0f) {
+                continue;
+            }
+            const bool showResize = (isSel && state.selectedNodes.size() <= 1 && !opts.readOnly && !opts.tokenSimulation);
+            RenderNodeSelectionAndSimOverlays(
+                canvas, diagram, n, sr, zoom, s, pal,
+                isSel, isHov, opts.tokenSimulation, payload->animPhase,
+                isLblHov, showResize, showResize ? state.hoveredResizeCorner : -1
+            );
+        }
+    } else {
+        // Non-retained fallback: direct world render
+        keel::SmallArray<bool, 64> noneN; noneN.resize(diagram.nodes.size(), false);
+        keel::SmallArray<bool, 64> noneE; noneE.resize(diagram.edges.size(), false);
+        keel::SmallArray<bool, 16> noneL; noneL.resize(diagram.lanes.size(), false);
+        RenderBpmnWorldRegion(
+            canvas, diagram, opts, pal, viewRect, viewRect, pan, zoom, s,
+            noneN.as_ref(), noneE.as_ref(), noneL.as_ref(), true, false
+        );
+        const keel::f32 poolStripW = keel::clamp(28.0f * zs, 18.0f * s, 36.0f * s);
+        for (const auto& lane : diagram.lanes) {
+            const bool isLaneSel = (state.selectedLaneId == lane.id);
+            const bool isLaneHov = (state.hoveredLaneId == lane.id);
+            if (!isLaneSel && !isLaneHov) continue;
+            const Rect sr = WorldToScreenRect(lane.rect, viewRect, pan, zoom);
+            const keel::f32 leftOffset = lane.poolName.empty() ? 0.0f : poolStripW;
+            canvas.DrawRoundRect(Rect(sr.x + leftOffset, sr.y, keel::max(0.0f, sr.w - leftOffset), sr.h), 0.0f,
+                                 Color::Transparent(), isLaneSel ? pal.selectAccent : pal.hoverAccent, isLaneSel ? 2.2f : 1.4f);
+        }
+        for (const auto& edge : diagram.edges) {
+            const BpmnNode* fromNode = diagram.FindNode(edge.fromNodeId);
+            const BpmnNode* toNode = diagram.FindNode(edge.toNodeId);
+            if (!fromNode || !toNode) continue;
+            const bool isEdgeSel = (state.selectedEdgeId == edge.id);
+            const bool isEdgeHov = (state.hoveredEdgeId == edge.id);
+            const bool isLblHov = (state.hoveredLabelEdgeId == edge.id);
+            const bool isSimActiveBranch = opts.tokenSimulation && fromNode->type == BpmnNodeType::Gateway &&
+                                           fromNode->gatewayType == BpmnGatewayType::Exclusive &&
+                                           fromNode->activeOutgoingEdgeId == edge.id;
+            if (!isEdgeSel && !isEdgeHov && !isLblHov && !isSimActiveBranch) continue;
+            const auto worldPts = BuildEdgeWorldPoints(diagram, *fromNode, *toNode, edge, opts.routingMode);
+            keel::SmallArray<Vec2, 32> screenPts;
+            screenPts.reserve(worldPts.size());
+            for (const Vec2& wp : worldPts) screenPts.push_back(WorldToScreen(wp, viewRect, pan, zoom));
+            DrawEdgeVisual(canvas, screenPts, edge, opts.routingMode, zoom, s, pal, isEdgeSel, isEdgeHov, isSimActiveBranch,
+                           (isEdgeSel || isEdgeHov) ? state.hoveredEdgeSegIdx : -1, isEdgeSel ? state.hoveredEdgeEndpoint : 0, isLblHov);
+        }
+        for (const auto& n : diagram.nodes) {
+            const bool isSel = state.IsNodeSelected(n.id);
+            const bool isHov = (state.hoveredNodeId == n.id || state.connectSnapNodeId == n.id || state.reconnectSnapNodeId == n.id);
+            const bool isLblHov = (state.hoveredLabelNodeId == n.id);
+            const bool hasSimOverlay = opts.tokenSimulation &&
+                (n.activeTokensInside > 0 || n.tokenExecutionCount > 0 ||
+                 n.type == BpmnNodeType::StartEvent || n.type == BpmnNodeType::BoundaryEvent);
+            if (!isSel && !isHov && !isLblHov && !hasSimOverlay) continue;
+            const Rect sr = WorldToScreenRect(n.Bounds(), viewRect, pan, zoom);
+            const bool showResize = (isSel && state.selectedNodes.size() <= 1 && !opts.readOnly && !opts.tokenSimulation);
+            RenderNodeSelectionAndSimOverlays(
+                canvas, diagram, n, sr, zoom, s, pal,
+                isSel, isHov, opts.tokenSimulation, payload->animPhase,
+                isLblHov, showResize, showResize ? state.hoveredResizeCorner : -1
+            );
+        }
     }
 
     // Interactive wire connection or endpoint reconnect preview
@@ -1355,59 +1859,7 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
         }
     }
 
-    // 5. Nodes (`BpmnNode`) - Pass 0: Expanded SubProcess containers, Pass 1: Standard nodes, Pass 2: BoundaryEvents
-    for (keel::i32 pass = 0; pass < 3; ++pass) {
-        for (const auto& n : diagram.nodes) {
-            const bool isBoundary = (n.type == BpmnNodeType::BoundaryEvent);
-            const bool isExpSub = (n.type == BpmnNodeType::SubProcess && n.isExpanded);
-            const keel::i32 nodePass = isExpSub ? 0 : (isBoundary ? 2 : 1);
-            if (nodePass != pass) continue;
-
-            const Rect sr = WorldToScreenRect(n.Bounds(), viewRect, pan, zoom);
-            if (sr.Right() < viewRect.x - 100.0f || sr.x > viewRect.Right() + 100.0f ||
-                sr.Bottom() < viewRect.y - 100.0f || sr.y > viewRect.Bottom() + 100.0f) {
-                continue;
-            }
-            const bool isSel = state.IsNodeSelected(n.id);
-            const bool isHov = (state.hoveredNodeId == n.id || state.connectSnapNodeId == n.id || state.reconnectSnapNodeId == n.id);
-            const bool showResize = (isSel && state.selectedNodes.size() <= 1 && !opts.readOnly && !opts.tokenSimulation);
-            DrawNodeVisual(
-                canvas,
-                diagram,
-                n,
-                sr,
-                zoom,
-                s,
-                pal,
-                isSel,
-                isHov,
-                opts.tokenSimulation,
-                opts.showSlaHeatmap,
-                payload->animPhase,
-                state.hoveredLabelNodeId == n.id,
-                showResize,
-                showResize ? state.hoveredResizeCorner : -1
-            );
-
-            // Token Simulation Triggers on StartEvent / BoundaryEvent / Exclusive Gateway
-            if (opts.tokenSimulation && zoom >= 0.45f) {
-                if (n.type == BpmnNodeType::StartEvent || n.type == BpmnNodeType::BoundaryEvent) {
-                    const keel::f32 btnW = 22.0f * s;
-                    const keel::f32 btnH = 18.0f * s;
-                    const Rect trigRect(sr.x - btnW - 4.0f * s, sr.Center().y - btnH * 0.5f, btnW, btnH);
-                    const Color trigCol = (n.type == BpmnNodeType::StartEvent) ? pal.simActiveGreen : pal.interEventStroke;
-                    canvas.DrawRoundRect(trigRect, 4.0f * s, trigCol, pal.canvasBg, 1.2f * s);
-                    const Vec2 tc = trigRect.Center();
-                    canvas.DrawTriangle(
-                        {tc.x - 3.0f * s, tc.y - 4.2f * s},
-                        {tc.x - 3.0f * s, tc.y + 4.2f * s},
-                        {tc.x + 4.5f * s, tc.y},
-                        Color(255, 255, 255, 255)
-                    );
-                }
-            }
-        }
-    }
+    // 5. (Nodes, selection outlines, and sim badges are rendered in the tiled/overlay pass above.)
 
     // 6. Live Animated Process Tokens (`BpmnToken`)
     if (opts.tokenSimulation) {
@@ -1659,33 +2111,89 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
         canvas.DrawTextBox(displayStr, Rect(editBox.x + 8.0f * s, editBox.y, editBox.w - 16.0f * s, editBox.h), 11.5f * s, pal.textPrimary, 0.0f, 0.5f);
     }
 
-    // 13. Left Floating `bpmn.io` Tool Palette
+    // 13. Left Floating `bpmn.io` Tool Palette (cached layer + live tooltip outside)
     if (opts.showLeftPalette && !opts.readOnly) {
         const Rect palRect = ComputeLeftPaletteRect(viewRect, opts.showTopBar, s);
-        canvas.DrawRoundRect(palRect, 7.0f * s, pal.hudBg, pal.hudBorder, 1.2f * s);
-        keel::f32 cy = palRect.y + 5.0f * s;
-        const keel::f32 btnH = 25.0f * s;
-        for (keel::usize idx = 0; idx < kPaletteItems.size(); ++idx) {
-            const auto& item = kPaletteItems[idx];
-            if (cy + btnH > palRect.Bottom() - 2.0f * s) break;
-            const Rect br(palRect.x + 4.0f * s, cy, palRect.w - 8.0f * s, btnH);
-            const bool isActive = (state.activeTool == item.tool);
-            const bool isHov = (state.hoveredPaletteIdx == keel::as<keel::i32>(idx));
-            if (isActive || isHov) {
-                canvas.DrawRoundRect(br, 4.0f * s, isActive ? pal.hudActiveBg : pal.hudHover, isActive ? pal.selectAccent : pal.hudBorder, 1.1f * s);
+        auto drawPaletteBody = [&](ICanvas& c, Rect pr) noexcept {
+            c.DrawRoundRect(pr, 7.0f * s, pal.hudBg, pal.hudBorder, 1.2f * s);
+            keel::f32 cy = pr.y + 5.0f * s;
+            const keel::f32 btnH = 25.0f * s;
+            for (keel::usize idx = 0; idx < kPaletteItems.size(); ++idx) {
+                const auto& item = kPaletteItems[idx];
+                if (cy + btnH > pr.Bottom() - 2.0f * s) break;
+                const Rect br(pr.x + 4.0f * s, cy, pr.w - 8.0f * s, btnH);
+                const bool isActive = (state.activeTool == item.tool);
+                const bool isHov = (state.hoveredPaletteIdx == keel::as<keel::i32>(idx));
+                if (isActive || isHov) {
+                    c.DrawRoundRect(br, 4.0f * s, isActive ? pal.hudActiveBg : pal.hudHover, isActive ? pal.selectAccent : pal.hudBorder, 1.1f * s);
+                }
+                DrawPaletteButtonIcon(c, br, item.tool, (isActive || isHov) ? pal.selectAccent : pal.textPrimary, pal, s);
+                cy += btnH + 2.0f * s;
+                if (item.separatorAfter) {
+                    c.DrawLine({pr.x + 6.0f * s, cy + 1.5f * s}, {pr.Right() - 6.0f * s, cy + 1.5f * s}, pal.hudBorder, 1.0f * s);
+                    cy += 5.0f * s;
+                }
             }
-            DrawPaletteButtonIcon(canvas, br, item.tool, (isActive || isHov) ? pal.selectAccent : pal.textPrimary, pal, s);
-            if (isHov) {
-                const keel::f32 tfs = 10.0f * s;
-                const Vec2 tm = canvas.MeasureText(item.tooltip, tfs);
-                const Rect tipRect(palRect.Right() + 8.0f * s, br.Center().y - tm.y * 0.5f - 3.5f * s, tm.x + 12.0f * s, tm.y + 7.0f * s);
-                canvas.DrawRoundRect(tipRect, 4.0f * s, pal.hudBg, pal.selectAccent, 1.0f * s);
-                canvas.DrawTextBox(item.tooltip, tipRect, tfs, pal.textPrimary, 0.5f, 0.5f);
+        };
+        bool palDrawn = false;
+        if (retained != nullptr) {
+            const keel::i32 x0Px = keel::round_i32(palRect.x * effScale);
+            const keel::i32 y0Px = keel::round_i32(palRect.y * effScale);
+            const keel::i32 x1Px = keel::round_i32(palRect.Right() * effScale);
+            const keel::i32 y1Px = keel::round_i32(palRect.Bottom() * effScale);
+            const keel::u32 wPx = keel::as<keel::u32>(keel::max(1, x1Px - x0Px));
+            const keel::u32 hPx = keel::as<keel::u32>(keel::max(1, y1Px - y0Px));
+            const Vec2 snappedPalSize{
+                (keel::as<keel::f32>(wPx) - 1e-3f) / effScale,
+                (keel::as<keel::f32>(hPx) - 1e-3f) / effScale
+            };
+            const Rect snappedPalRect(
+                keel::as<keel::f32>(x0Px) / effScale,
+                keel::as<keel::f32>(y0Px) / effScale,
+                snappedPalSize.x,
+                snappedPalSize.y
+            );
+            const keel::u64 palKey = keel::hash_args(editorKey, 0x42504D4E50414C31ULL);
+            const keel::u64 palHash = keel::hash_args(
+                keel::as<keel::u8>(state.activeTool), state.hoveredPaletteIdx,
+                keel::as<keel::u8>(opts.themePreset),
+                wPx, hPx
+            );
+            if (retained->DrawCachedLayer(palKey, palHash, snappedPalRect)) {
+                palDrawn = true;
+            } else {
+                thread_local DrawList s_palBake;
+                s_palBake.Reset();
+                DrawListRecorder rec(s_palBake, &canvas);
+                rec.Begin(wPx, hPx, effScale);
+                drawPaletteBody(rec, Rect(0.0f, 0.0f, snappedPalSize.x, snappedPalSize.y));
+                rec.End();
+                if (!rec.HadPartialFlush() &&
+                    retained->BakeCachedLayer(palKey, palHash, snappedPalSize, s_palBake) &&
+                    retained->DrawCachedLayer(palKey, palHash, snappedPalRect)) {
+                    palDrawn = true;
+                }
             }
-            cy += btnH + 2.0f * s;
-            if (item.separatorAfter) {
-                canvas.DrawLine({palRect.x + 6.0f * s, cy + 1.5f * s}, {palRect.Right() - 6.0f * s, cy + 1.5f * s}, pal.hudBorder, 1.0f * s);
-                cy += 5.0f * s;
+        }
+        if (!palDrawn) drawPaletteBody(canvas, palRect);
+
+        // Dynamic tooltip outside cached palette frame
+        if (state.hoveredPaletteIdx >= 0 && keel::as<keel::usize>(state.hoveredPaletteIdx) < kPaletteItems.size()) {
+            keel::f32 cy = palRect.y + 5.0f * s;
+            const keel::f32 btnH = 25.0f * s;
+            for (keel::usize idx = 0; idx < kPaletteItems.size(); ++idx) {
+                if (cy + btnH > palRect.Bottom() - 2.0f * s) break;
+                const Rect br(palRect.x + 4.0f * s, cy, palRect.w - 8.0f * s, btnH);
+                if (keel::as<keel::i32>(idx) == state.hoveredPaletteIdx) {
+                    const keel::f32 tfs = 10.0f * s;
+                    const Vec2 tm = canvas.MeasureText(kPaletteItems[idx].tooltip, tfs);
+                    const Rect tipRect(palRect.Right() + 8.0f * s, br.Center().y - tm.y * 0.5f - 3.5f * s, tm.x + 12.0f * s, tm.y + 7.0f * s);
+                    canvas.DrawRoundRect(tipRect, 4.0f * s, pal.hudBg, pal.selectAccent, 1.0f * s);
+                    canvas.DrawTextBox(kPaletteItems[idx].tooltip, tipRect, tfs, pal.textPrimary, 0.5f, 0.5f);
+                    break;
+                }
+                cy += btnH + 2.0f * s;
+                if (kPaletteItems[idx].separatorAfter) cy += 5.0f * s;
             }
         }
     }
@@ -1770,12 +2278,9 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
         canvas.DrawTextBox("Fit", fitR, 10.0f * s, pal.selectAccent, 0.5f, 0.5f);
     }
 
-    // 16. Bottom-Right Interactive Minimap
+    // 16. Bottom-Right Interactive Minimap (cached static geometry + dynamic viewport rect)
     if (opts.showMinimap && viewRect.w >= 420.0f * s && viewRect.h >= 260.0f * s) {
         const Rect mm = ComputeMinimapRect(viewRect, s);
-        canvas.DrawRoundRect(mm, 6.0f * s, pal.hudBg, pal.hudBorder, 1.2f * s);
-        canvas.PushClip(mm);
-
         const Rect wb = ComputeDiagramWorldBounds(diagram);
         const keel::f32 pad = 8.0f * s;
         const keel::f32 sx = (mm.w - pad * 2.0f) / keel::max(100.0f, wb.w);
@@ -1784,17 +2289,66 @@ void RenderBpmnEditorNode(const Node* node, ICanvas& canvas, const UiTheme& them
         const keel::f32 ox = mm.x + (mm.w - wb.w * ms) * 0.5f - wb.x * ms;
         const keel::f32 oy = mm.y + (mm.h - wb.h * ms) * 0.5f - wb.y * ms;
 
-        for (const auto& l : diagram.lanes) {
-            canvas.DrawRect(Rect(ox + l.rect.x * ms, oy + l.rect.y * ms, l.rect.w * ms, l.rect.h * ms), pal.laneHeaderBg.WithAlpha(110));
-        }
-        for (const auto& n : diagram.nodes) {
-            Color nc = pal.taskAccent;
-            if (n.type == BpmnNodeType::StartEvent) nc = pal.startEventStroke;
-            else if (n.type == BpmnNodeType::EndEvent) nc = pal.endEventStroke;
-            else if (n.type == BpmnNodeType::Gateway) nc = pal.gatewayStroke;
-            canvas.DrawRect(Rect(ox + n.pos.x * ms, oy + n.pos.y * ms, keel::max(2.5f, n.size.x * ms), keel::max(2.5f, n.size.y * ms)), nc);
-        }
+        auto drawMinimapStatic = [&](ICanvas& c, Rect mr) noexcept {
+            c.DrawRoundRect(mr, 6.0f * s, pal.hudBg, pal.hudBorder, 1.2f * s);
+            c.PushClip(mr);
+            const keel::f32 lox = mr.x + (mr.w - wb.w * ms) * 0.5f - wb.x * ms;
+            const keel::f32 loy = mr.y + (mr.h - wb.h * ms) * 0.5f - wb.y * ms;
+            for (const auto& l : diagram.lanes) {
+                c.DrawRect(Rect(lox + l.rect.x * ms, loy + l.rect.y * ms, l.rect.w * ms, l.rect.h * ms), pal.laneHeaderBg.WithAlpha(110));
+            }
+            for (const auto& n : diagram.nodes) {
+                Color nc = pal.taskAccent;
+                if (n.type == BpmnNodeType::StartEvent) nc = pal.startEventStroke;
+                else if (n.type == BpmnNodeType::EndEvent) nc = pal.endEventStroke;
+                else if (n.type == BpmnNodeType::Gateway) nc = pal.gatewayStroke;
+                c.DrawRect(Rect(lox + n.pos.x * ms, loy + n.pos.y * ms, keel::max(2.5f, n.size.x * ms), keel::max(2.5f, n.size.y * ms)), nc);
+            }
+            c.PopClip();
+        };
 
+        bool mmDrawn = false;
+        if (retained != nullptr) {
+            const keel::i32 x0Px = keel::round_i32(mm.x * effScale);
+            const keel::i32 y0Px = keel::round_i32(mm.y * effScale);
+            const keel::i32 x1Px = keel::round_i32(mm.Right() * effScale);
+            const keel::i32 y1Px = keel::round_i32(mm.Bottom() * effScale);
+            const keel::u32 wPx = keel::as<keel::u32>(keel::max(1, x1Px - x0Px));
+            const keel::u32 hPx = keel::as<keel::u32>(keel::max(1, y1Px - y0Px));
+            const Vec2 snappedMmSize{
+                (keel::as<keel::f32>(wPx) - 1e-3f) / effScale,
+                (keel::as<keel::f32>(hPx) - 1e-3f) / effScale
+            };
+            const Rect snappedMmRect(
+                keel::as<keel::f32>(x0Px) / effScale,
+                keel::as<keel::f32>(y0Px) / effScale,
+                snappedMmSize.x,
+                snappedMmSize.y
+            );
+            const keel::u64 mmKey = keel::hash_args(editorKey, 0x42504D4E4D4D4150ULL);
+            const keel::u64 mmHash = keel::hash_args(
+                staticWorldHash, keel::as<keel::u8>(opts.themePreset),
+                wPx, hPx
+            );
+            if (retained->DrawCachedLayer(mmKey, mmHash, snappedMmRect)) {
+                mmDrawn = true;
+            } else {
+                thread_local DrawList s_mmBake;
+                s_mmBake.Reset();
+                DrawListRecorder rec(s_mmBake, &canvas);
+                rec.Begin(wPx, hPx, effScale);
+                drawMinimapStatic(rec, Rect(0.0f, 0.0f, snappedMmSize.x, snappedMmSize.y));
+                rec.End();
+                if (!rec.HadPartialFlush() &&
+                    retained->BakeCachedLayer(mmKey, mmHash, snappedMmSize, s_mmBake) &&
+                    retained->DrawCachedLayer(mmKey, mmHash, snappedMmRect)) {
+                    mmDrawn = true;
+                }
+            }
+        }
+        if (!mmDrawn) drawMinimapStatic(canvas, mm);
+
+        canvas.PushClip(mm);
         const Vec2 camTL = ScreenToWorld({viewRect.x, viewRect.y}, viewRect, pan, zoom);
         const Vec2 camBR = ScreenToWorld({viewRect.Right(), viewRect.Bottom()}, viewRect, pan, zoom);
         const Rect camRect(
