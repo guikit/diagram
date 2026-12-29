@@ -12,6 +12,7 @@
 #include "keel/array.h"
 #include "keel/core.h"
 #include "keel/optional.h"
+#include "keel/sink.h"
 #include "keel/small_array.h"
 #include "keel/string.h"
 
@@ -483,11 +484,11 @@ struct BpmnEditorOptions {
     bool showSlaHeatmap{false};         ///< Render SLA duration / bottleneck heatmap glow on activities
 
     // --- Optional Two-Way State Bindings ---
-    bool* tokenSimulationPtr{nullptr};          ///< Optional binding for the canvas "Token Simulation" toggle button
-    BpmnRoutingMode* routingModePtr{nullptr};   ///< Optional binding for Orthogonal / Bezier routing toggle
-    keel::u32* selectedNodeIdPtr{nullptr};       ///< Optional binding to observe/drive primary selected node ID
-    keel::u32* selectedEdgeIdPtr{nullptr};       ///< Optional binding to observe/drive primary selected edge ID
-    keel::u32* selectedLaneIdPtr{nullptr};       ///< Optional binding to observe/drive primary selected lane ID
+    keel::ValueSink<bool> tokenSimulationBinding{};        ///< Optional binding for the canvas "Token Simulation" toggle button
+    keel::ValueSink<BpmnRoutingMode> routingModeBinding{}; ///< Optional binding for Orthogonal / Bezier routing toggle
+    keel::ValueSink<keel::u32> selectedNodeIdBinding{};    ///< Optional binding to observe/drive primary selected node ID
+    keel::ValueSink<keel::u32> selectedEdgeIdBinding{};    ///< Optional binding to observe/drive primary selected edge ID
+    keel::ValueSink<keel::u32> selectedLaneIdBinding{};    ///< Optional binding to observe/drive primary selected lane ID
 
     // --- Sizing & Styling ---
     AxisSize width{};                     ///< Horizontal sizing policy (`Auto` -> `Stretch`, `Fit`, or `Fixed(dp)`)

@@ -812,11 +812,11 @@ BpmnEditorResponse BpmnEditor::Run(
     auto& state = ctx.GetOrCreatePersistentState<BpmnEditorState>(id);
 
     BpmnEditorOptions effOpts = opts;
-    if (opts.tokenSimulationPtr) effOpts.tokenSimulation = *opts.tokenSimulationPtr;
-    if (opts.routingModePtr) effOpts.routingMode = *opts.routingModePtr;
-    if (opts.selectedNodeIdPtr && *opts.selectedNodeIdPtr != state.primaryNodeId) {
-        if (diagram.FindNode(*opts.selectedNodeIdPtr)) {
-            state.SelectSingleNode(*opts.selectedNodeIdPtr);
+    if (opts.tokenSimulationBinding) effOpts.tokenSimulation = *opts.tokenSimulationBinding;
+    if (opts.routingModeBinding) effOpts.routingMode = *opts.routingModeBinding;
+    if (opts.selectedNodeIdBinding && *opts.selectedNodeIdBinding != state.primaryNodeId) {
+        if (diagram.FindNode(*opts.selectedNodeIdBinding)) {
+            state.SelectSingleNode(*opts.selectedNodeIdBinding);
         }
     }
 
@@ -932,7 +932,7 @@ BpmnEditorResponse BpmnEditor::Run(
                     ctx.RequestRepaint(2);
                 } else if (hitTopPill(106.0f * s)) {
                     effOpts.tokenSimulation = !effOpts.tokenSimulation;
-                    if (opts.tokenSimulationPtr) *opts.tokenSimulationPtr = effOpts.tokenSimulation;
+                    opts.tokenSimulationBinding.set(effOpts.tokenSimulation);
                     if (effOpts.tokenSimulation) {
                         state.ClearSelection();
                         for (const auto& n : diagram.nodes) {
@@ -950,7 +950,7 @@ BpmnEditorResponse BpmnEditor::Run(
                     effOpts.routingMode = (effOpts.routingMode == BpmnRoutingMode::Orthogonal)
                         ? BpmnRoutingMode::Bezier
                         : BpmnRoutingMode::Orthogonal;
-                    if (opts.routingModePtr) *opts.routingModePtr = effOpts.routingMode;
+                    opts.routingModeBinding.set(effOpts.routingMode);
                     resp.changed = true;
                     ctx.RequestRepaint(2);
                 } else if (hitTopPill(44.0f * s)) {
@@ -2407,9 +2407,9 @@ BpmnEditorResponse BpmnEditor::Run(
     resp.undoDepth = state.undoStack.size();
     resp.redoDepth = state.redoStack.size();
 
-    if (opts.selectedNodeIdPtr) *opts.selectedNodeIdPtr = state.primaryNodeId;
-    if (opts.selectedEdgeIdPtr) *opts.selectedEdgeIdPtr = state.selectedEdgeId;
-    if (opts.selectedLaneIdPtr) *opts.selectedLaneIdPtr = state.selectedLaneId;
+    opts.selectedNodeIdBinding.set(state.primaryNodeId);
+    opts.selectedEdgeIdBinding.set(state.selectedEdgeId);
+    opts.selectedLaneIdBinding.set(state.selectedLaneId);
 
     if (resp.hovered && !opts.tooltip.empty()) {
         ctx.SetTooltip(opts.tooltip, baseRes.rect);

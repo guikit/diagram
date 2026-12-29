@@ -102,9 +102,9 @@ void TestBpmnEditorWidgetWorkflow() {
             .autoSpawnTokens = true,
             .simulationSpeed = 2.0f,
             .showSlaHeatmap = true,
-            .tokenSimulationPtr = &tokenSim,
-            .routingModePtr = &routing,
-            .selectedNodeIdPtr = &selNode
+            .tokenSimulationBinding = tokenSim,
+            .routingModeBinding = routing,
+            .selectedNodeIdBinding = selNode
         });
         ui.EndFrame(canvas);
     };
@@ -157,11 +157,11 @@ void TestBpmnRetainedTileCacheAndInvalidation() {
             const keel::u32 ph = keel::as<keel::u32>(keel::max(1, keel::ceil_i32(logicalSize.y * scale)));
             return e->stateHash == stateHash && e->w == pw && e->h == ph;
         }
-        bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::u32* outBakedPxW, keel::u32* outBakedPxH) const noexcept override {
+        bool IsCachedLayerValidScaled(keel::u64 layerKey, keel::u64 stateHash, keel::ValueSink<keel::u32> outBakedPxW, keel::ValueSink<keel::u32> outBakedPxH) const noexcept override {
             const auto* e = cache.get(layerKey);
             if (!e || e->stateHash != stateHash) return false;
-            if (outBakedPxW) *outBakedPxW = e->w;
-            if (outBakedPxH) *outBakedPxH = e->h;
+            outBakedPxW.set(e->w);
+            outBakedPxH.set(e->h);
             return true;
         }
         bool DrawCachedLayer(keel::u64 layerKey, keel::u64 stateHash, Rect destRect) override {
@@ -212,7 +212,7 @@ void TestBpmnRetainedTileCacheAndInvalidation() {
             .tokenSimulation = tokenSim,
             .autoSpawnTokens = true,
             .simulationSpeed = 2.0f,
-            .tokenSimulationPtr = &tokenSim
+            .tokenSimulationBinding = tokenSim
         }));
         ui.EndFrame(spy);
     };
